@@ -99,7 +99,8 @@ export class Renderer {
   dispose(mesh) {if(mesh) this.gl.deleteBuffer(mesh.buffer)}
   begin(eye,target,fov,sky,roll=0) {
     const gl=this.gl, scale=Math.min(devicePixelRatio,1.5);
-    const w=Math.max(1,Math.round(innerWidth*scale)), h=Math.max(1,Math.round(innerHeight*scale));
+    const w=Math.max(1,Math.round(this.canvas.clientWidth*scale));
+    const h=Math.max(1,Math.round(this.canvas.clientHeight*scale));
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;gl.viewport(0,0,w,h)}
     const z=unit(eye.map((x,i)=>x-target[i])), x=unit(cross([Math.sin(roll),Math.cos(roll),0],z)), y=cross(z,x);
     const view=[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1];

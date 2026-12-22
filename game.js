@@ -1,4 +1,5 @@
-import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js';
+import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=2';
+import {fitViewport} from './viewport.js';
 import {tracks,makeTrack} from './tracks.js';
 import {vehicles,buildVehicle} from './vehicles.js';
 import {RideSound} from './sound.js';
@@ -9,6 +10,7 @@ import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
 import {spawn,stepRide,LapTimer,angle,recoveryPoint,RESET_PENALTY} from './physics.js';
 
 const el=id=>document.getElementById(id);
+fitViewport(document.documentElement);
 const vehicleButtons=vehicles.map((vehicle,i)=>{
   const button=document.createElement('button');
   const name=document.createElement('strong');
@@ -67,7 +69,6 @@ function buildCircuit() {
   circuit=makeTrack(track());
   trackMesh=renderer.upload(circuit.mesh);
   el('circuit-meta').textContent='Gravel · '+Math.round(circuit.length)+' m · '+(circuit.gates.length-1)+' checkpoints';
-  el('track-note').textContent=track().note;
   el('checkpoints').max=circuit.gates.length-1;
 }
 function updateGarage(){
