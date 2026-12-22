@@ -1,0 +1,454 @@
+import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js';
+import {tracks,makeTrack} from './tracks.js';
+import {vehicles,buildVehicle} from './vehicles.js';
+import {RideSound} from './sound.js';
+import {Leaderboard,riderName} from './leaderboard.js';
+import {TouchRide} from './touch.js';
+import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
+import {spawn,stepRide,LapTimer,angle,recoveryPoint,RESET_PENALTY} from './physics.js';
+
+const el=id=>document.getElementById(id);
+const vehicleButtons=vehicles.map((vehicle,i)=>{
+  const button=document.createElement('button');
+  const name=document.createElement('strong');
+  const type=document.createElement('small');
+  name.textContent=vehicle.name;
+  type.textContent=vehicle.kind==='de'?'Adventure twin':'Dual-sport';
+  button.append(name,type);
+  button.addEventListener('click',()=>selectVehicle(i));
+  el('vehicles').append(button);
+  return button;
+});
+const sound=new RideSound();
+const board=new Leaderboard();
+const touch=new TouchRide(el('touch-pads'),el('steer-pad'),el('drive-pad'));
+const nameField=el('rider-name');
+const boardDialog=el('leaderboard');
+const boardStatus=el('board-status');
+let boardBike=0, riderDisplay='', sessionBest=null, submitting=false;
+let stoppedFor=0, recoveryArmed=false, peopleMesh;
+try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
+const time=t=>Number.isFinite(t)&&t>=0?(() => {
+  const ms=Math.round(t*1000);
+  return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
+})():'—';
+
+let renderer,circuit,trackMesh,vehicleMesh,shadow,rider,timer;
+let vehicleIndex=0, screen='garage', firstPerson=false;
+let noticeUntil=0, cameraYaw=0, eye, off=false;
+const map=el('map').getContext('2d');
+const keys=new Set();
+let padOld=[];
+const resetButton=el('track-reset');
+const resetHoldSeconds=1;
+let resetPointer=null, resetHeldFor=0, resetLatched=false, collisionHint=false;
+const attributes=[
+  ['Speed','max',[35,42,48,52]],
+  ['Acceleration','power',[8,8.8,9.3,10]],
+  ['Agility','agility',[.87,.93,.99,1.09]],
+  ['Tarmac grip','road',[.89,.95,1.03,1.11]],
+  ['Off-road grip','dirt',[.76,.84,1.04,1.14]],
+];
+const stats=attributes.map(([name,key,thresholds])=>{
+  const label=document.createElement('dt');
+  const value=document.createElement('dd');
+  label.textContent=name;
+  el('vehicle-stats').append(label,value);
+  return {key,thresholds,value};
+});
+const track=()=>tracks[0], vehicle=()=>vehicles[vehicleIndex];
+const displayMs=ms=>time(ms===null?null:ms/1000);
+const showNotice=(message,seconds=2.2)=>{
+  el('notice').textContent=message;
+  noticeUntil=performance.now()+seconds*1000;
+};
+function buildCircuit() {
+  circuit=makeTrack(track());
+  trackMesh=renderer.upload(circuit.mesh);
+  el('circuit-meta').textContent='Gravel · '+Math.round(circuit.length)+' m · '+(circuit.gates.length-1)+' checkpoints';
+  el('track-note').textContent=track().note;
+  el('checkpoints').max=circuit.gates.length-1;
+}
+function updateGarage(){
+  el('vehicle-note').textContent=vehicle().colourway+' · '+vehicle().note;
+  for(const {key,thresholds,value} of stats){
+    const stars=1+thresholds.filter(min=>vehicle()[key]>=min).length;
+    value.textContent='★'.repeat(stars)+'☆'.repeat(5-stars);
+    value.setAttribute('aria-label',stars+' out of 5 stars');
+  }
+  updateGarageScores();
+}
+function selectVehicle(i){
+  if(!renderer) return;
+  vehicleIndex=i;
+  vehicleButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===i)));
+  vehicleMesh?.dispose();
+  vehicleMesh=buildVehicle(renderer,vehicle());
+  updateGarage();
+}
+function updateGarageScores(){
+  el('garage-best').textContent=displayMs(board.personal(riderName(nameField.value),vehicle().id));
+  el('overall-best').textContent=displayMs(board.overall(vehicle().id));
+  el('overall-label').textContent=board.shared===null?'DEVICE BEST':'OVERALL BEST';
+  el('garage-board-status').textContent=board.shared===null?'Shared scores unavailable · device scores shown':'Shared leaderboard connected';
+}
+const boardButtons=vehicles.map((bike,index)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=bike.name;
+  button.onclick=()=>{boardBike=index;renderBoard()};
+  el('board-bikes').append(button);
+  return button;
+});
+function renderBoard(){
+  const bike=vehicles[boardBike];
+  boardButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===boardBike)));
+  boardStatus.textContent=board.shared===null?'Shared scores unavailable · device scores shown':'Shared leaderboard · fastest lap per rider';
+  el('board-personal').textContent='Your best · '+displayMs(board.personal(riderName(nameField.value),bike.id));
+  const body=el('board-rows');
+  body.replaceChildren();
+  const entries=board.entries.filter(row=>row.bike===bike.id).slice(0,50);
+  for(const [i,row] of entries.entries()){
+    const entry=document.createElement('tr');
+    for(const value of [i+1,row.name,displayMs(row.ms)]){
+      const cell=document.createElement('td');
+      cell.textContent=String(value);
+      entry.append(cell);
+    }
+    body.append(entry);
+  }
+  if(!entries.length){
+    const row=document.createElement('tr'), cell=document.createElement('td');
+    cell.colSpan=3;
+    cell.textContent='No times submitted yet';
+    row.append(cell);
+    body.append(row);
+  }
+}
+async function refreshScores(){
+  await board.refresh(riderName(nameField.value));
+  updateGarageScores();
+  if(boardDialog.open) renderBoard();
+}
+async function openBoard(useCurrentBike=true){
+  if(useCurrentBike) boardBike=vehicleIndex;
+  renderBoard();
+  if(!boardDialog.open) boardDialog.showModal();
+  await refreshScores();
+}
+el('open-board').onclick=()=>openBoard();
+el('close-board').onclick=()=>boardDialog.close();
+nameField.addEventListener('input',()=>{
+  nameField.setCustomValidity('');
+  el('name-error').hidden=true;
+  updateGarageScores();
+});
+nameField.addEventListener('change',refreshScores);
+el('entry').addEventListener('submit',event=>{event.preventDefault();start()});
+
+function start(){
+  if(!renderer||screen!=='garage') return;
+  if(boardDialog.open) return;
+  riderDisplay=riderName(nameField.value);
+  if(!riderDisplay){
+    el('name-error').hidden=false;
+    nameField.focus();
+    return;
+  }
+  try{localStorage.setItem('suzuki-woodland-rider',riderDisplay)}catch{}
+  sound.unlock();
+  sessionBest=null;
+  firstPerson=false;
+  screen='riding';
+  rider=null;
+  clearResetHold();
+  el('garage').hidden=true;
+  el('hud').hidden=false;
+  el('overlay').hidden=true;
+  timer=new LapTimer(circuit.gates,track().width);
+  placeRider(recoveryPoint(circuit,timer));
+  rider.launchLocked=true;
+  showNotice('Cross the start line');
+  el('session-label').textContent='TIME TRIAL · '+track().name;
+}
+function placeRider(point){
+  const points=rider?.points??0, launchLocked=rider?.launchLocked??false;
+  rider=spawn(point,0);
+  rider.points=points;
+  rider.launchLocked=launchLocked;
+  cameraYaw=rider.yaw; eye=null; off=false; collisionHint=false;
+  recoveryArmed=false; stoppedFor=0;
+}
+function recover(automatic=false){
+  placeRider(recoveryPoint(circuit,timer));
+  timer.addResetPenalty();
+  showNotice((automatic?'Auto reset':'Track reset')+' · +'+RESET_PENALTY+' seconds');
+}
+function updateAutomaticReset(dt){
+  if(Math.abs(rider.speed)>.35){
+    recoveryArmed=true;
+    stoppedFor=0;
+  }else if(!resetLatched&&recoveryArmed){
+    stoppedFor+=dt;
+    if(stoppedFor>=5) recover(true);
+  }
+}
+function clearResetHold(){
+  resetPointer=null;
+  resetHeldFor=0;
+  resetLatched=false;
+}
+function updateResetHold(held,dt){
+  if(!held){
+    resetHeldFor=0;
+    resetLatched=false;
+  }else if(!resetLatched){
+    resetHeldFor+=dt;
+    if(resetHeldFor>=resetHoldSeconds){
+      recover();
+      resetLatched=true;
+    }
+  }
+  resetButton.style.setProperty('--hold',Math.min(1,resetHeldFor/resetHoldSeconds)*100+'%');
+}
+function pause(){
+  if(screen==='garage'||submitting) return;
+  screen=screen==='riding'?'paused':'riding';
+  el('overlay').hidden=screen!=='paused';
+  keys.clear();
+  clearResetHold();
+  touch.clear();
+  if(screen==='paused'){
+    el('session-best').textContent=time(sessionBest);
+    el('submit-time').disabled=sessionBest===null;
+    el('submit-status').textContent=sessionBest===null?'Complete a valid lap to submit a time.':'';
+    el('resume').focus();
+  }
+  else el('pause').blur();
+}
+function camera(){
+  firstPerson=!firstPerson; eye=null;
+  showNotice(firstPerson?'First person':'Chase camera',1.1);
+}
+function quit(){
+  if(submitting) return;
+  touch.clear();
+  screen='garage';keys.clear();
+  clearResetHold();
+  el('hud').hidden=true;el('overlay').hidden=true;el('garage').hidden=false;
+  updateGarage();el('start').focus();
+}
+el('touch-camera').onclick=camera;
+el('submit-time').onclick=async()=>{
+  if(screen!=='paused'||sessionBest===null||submitting) return;
+  submitting=true;
+  el('submit-time').disabled=true;
+  el('resume').disabled=true;
+  el('quit').disabled=true;
+  el('submit-status').textContent='Saving your best lap…';
+  const result=await board.submit({bike:vehicle().id,name:riderDisplay,ms:Math.round(sessionBest*1000)});
+  submitting=false;
+  el('resume').disabled=false;
+  el('quit').disabled=false;
+  quit();
+  boardBike=vehicleIndex;
+  renderBoard();
+  boardDialog.showModal();
+  boardStatus.textContent=result==='shared'?'Time submitted to the shared leaderboard.':
+    result==='device'?'Shared leaderboard unavailable. Time saved on this device.':
+    'Shared leaderboard and device storage unavailable. Time kept for this tab.';
+};
+el('sound').onclick=()=>{
+  sound.muted=!sound.muted;
+  el('sound').textContent=sound.muted?'Unmute':'Mute';
+  el('sound').setAttribute('aria-pressed',String(sound.muted));
+  if(!sound.muted) sound.unlock();
+};
+el('pause').onclick=el('resume').onclick=pause;
+el('quit').onclick=quit;
+resetButton.addEventListener('pointerdown',e=>{
+  if(e.button!==0||screen!=='riding') return;
+  if(e.pointerType==='touch'){
+    recover();
+    return;
+  }
+  resetPointer=e.pointerId;
+  resetButton.setPointerCapture(e.pointerId);
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  resetButton.addEventListener(event,e=>{if(e.pointerId===resetPointer) resetPointer=null});
+}
+for(const event of ['keydown','keyup']){
+  resetButton.addEventListener(event,e=>{
+    if(e.code!=='Enter'&&e.code!=='Space') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(screen==='riding'){
+      if(event==='keydown') keys.add('KeyR');
+      else keys.delete('KeyR');
+    }
+  });
+}
+resetButton.addEventListener('blur',()=>keys.delete('KeyR'));
+
+const handled=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','KeyR','Escape','KeyB']);
+addEventListener('keydown',e=>{
+  if(screen==='garage'||!handled.has(e.code)) return;
+  e.preventDefault();
+  if(e.code==='Escape'&&!e.repeat){pause();return}
+  if(screen!=='riding') return;
+  if(!e.repeat&&sound.context?.state!=='running') sound.unlock();
+  keys.add(e.code);
+  if(e.code==='KeyC'&&!e.repeat) camera();
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{if(screen==='riding')pause();keys.clear()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='riding')pause()});
+function input(){
+  if(boardDialog.open) return {};
+  const pad=Array.from(navigator.getGamepads?.()??[]).find(Boolean);
+  const b=pad?.buttons??[], axis=pad?.axes[0]??0;
+  const pressed=i=>b[i]?.pressed&&!padOld[i];
+  const brake=b[6]?.value??0, throttle=b[7]?.value??0;
+  if(screen==='garage'){
+    if(pressed(14)||pressed(15)) selectVehicle((vehicleIndex+1)%vehicles.length);
+    if(pressed(0)) start();
+  } else {
+    if(pressed(9)) pause();
+    else if(screen==='riding'){
+      if(pressed(3)) camera();
+    } else if(pressed(0)) pause();
+    else if(pressed(1)) quit();
+  }
+  padOld=b.map(button=>button.pressed);
+  const left=keys.has('KeyA')||keys.has('ArrowLeft'),right=keys.has('KeyD')||keys.has('ArrowRight');
+  const stick=Math.sign(axis)*clamp((Math.abs(axis)-.12)/.88,0,1);
+  return {reset:keys.has('KeyR')||b[2]?.pressed||resetPointer!==null,steer:clamp(Number(left)-Number(right)-stick+touch.steer,-1,1),brake:Math.max(brake,touch.brake,Number(keys.has('KeyS')||keys.has('ArrowDown'))),throttle:Math.max(throttle,touch.throttle,Number(keys.has('KeyW')||keys.has('ArrowUp'))),drift:touch.drift||keys.has('Space')||b[0]?.pressed,behind:keys.has('KeyB')||b[5]?.pressed};
+}
+function tick(control,dt){
+  const prev={x:rider.x,z:rider.z};
+  const impactSpeed=Math.abs(rider.speed);
+  off=stepRide(rider,control,vehicle(),track(),circuit,dt);
+  if(rider.impact){
+    if(!collisionHint) sound.cue('impact',impactSpeed);
+    collisionHint=true;
+  }
+  else if(rider.speed!==0) collisionHint=false;
+  const result=timer.tick(prev,rider,dt);
+  if(result) sound.cue(result.type);
+  if(result?.type==='lap'){
+    if(sessionBest===null||result.time<sessionBest){
+      sessionBest=result.time;
+      showNotice('Session best · '+time(result.time),3);
+    }else showNotice('Lap complete · '+time(result.time),3);
+  } else if(result?.type==='start') showNotice('Lap 1');
+  else if(result?.type==='missed') showNotice('CHECKPOINT MISSED',3);
+}
+function drawMap(s){
+  const center=90,scale=.51;
+  map.clearRect(0,0,180,130);
+  map.beginPath();
+  circuit.points.forEach((p,i)=>map[i?'lineTo':'moveTo'](center-p.x*scale,65+p.z*scale));
+  map.closePath();map.strokeStyle='#a9c3df';map.lineWidth=2.5;map.stroke();
+  const gate=circuit.gates[timer.expected];
+  map.fillStyle='#71b0ff';
+  map.fillRect(center-gate.x*scale-3,62+gate.z*scale,6,6);
+  map.fillStyle='#ffd94d';map.beginPath();map.arc(center-s.x*scale,65+s.z*scale,3.6,0,2*Math.PI);map.fill();
+}
+function updateHUD(now){
+  el('lap-time').textContent=time(timer.current);
+  el('last-time').textContent=time(timer.last);
+  el('best-time').textContent=time(sessionBest);
+  el('gate').textContent=timer.invalid?'CHECKPOINT MISSED · Lap invalid':timer.start===null?'Waiting for start':('Lap '+(timer.laps+1)+' · '+(timer.expected?'Checkpoint '+timer.expected+'/'+(circuit.gates.length-1):'Finish line'));
+  const checkpoints=el('checkpoints');
+  checkpoints.hidden=timer.start===null||timer.invalid;
+  checkpoints.value=timer.expected===0?circuit.gates.length-1:timer.expected-1;
+  el('penalty').hidden=timer.penalty===0;
+  el('penalty').textContent='RESET PENALTY +' + timer.penalty + ' s';
+  const notice=el('auto-reset');
+  notice.hidden=stoppedFor<2;
+  if(!notice.hidden){
+    el('auto-reset-count').textContent='Auto reset in '+Math.ceil(5-stoppedFor);
+    el('auto-reset-hint').textContent=touch.active?'Tap Reset to Track to recover now':'Hold R to reset now';
+  }
+  const rpm=Math.abs(rider.speed)/vehicle().max*5.74;
+  el('mph').textContent=Math.round(Math.abs(rider.speed)*2.236936);
+  el('gear').textContent=rider.speed<0?'R':Math.min(6,1+Math.floor(rpm));
+  el('rpm').style.setProperty('--rpm',Math.min(100,30+(rpm%1)*70)+'%');
+  el('points').textContent=Math.floor(rider.points).toLocaleString('en-GB');
+  el('slide').textContent=rider.slide?'CONTROLLED DRIFT ×'+Math.min(3,1+rider.combo*.4).toFixed(1):collisionHint?'HOLD BRAKE TO REVERSE':off?'OFF TRACK':'';
+  if(now>=noticeUntil) el('notice').textContent='';
+  drawMap(rider);
+}
+function render(now,dt,behind=false){
+  const garage=screen==='garage';
+  const s=garage?spawn(circuit.points[10],0):rider;
+  const ground=track().height(s.x,s.z)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
+  let cam,target,fov=.96;
+  if(garage){
+    const grade=(track().height(s.x+sx,s.z+cz)-track().height(s.x-sx,s.z-cz))*.5;
+    s.pitch=-Math.atan(grade);
+    const orbit=s.yaw-1.28+Math.sin(now*.00022)*.19;
+    const distance=4.8;
+    cam=[s.x-Math.sin(orbit)*distance,ground+1.58,s.z-Math.cos(orbit)*distance];
+    target=[s.x+Math.cos(orbit)*1.43,ground+.77,s.z-Math.sin(orbit)*1.43];
+    fov=.8;
+  } else if(firstPerson&&!behind){
+    cam=[s.x-sx*.24,ground+vehicleMesh.seatY+.47,s.z-cz*.24];
+    target=[s.x+sx*14,cam[1]-1.92-s.pitch*10,s.z+cz*14];
+    fov=1.10+rider.speed*.002;
+  } else {
+    cameraYaw+=angle(s.heading-cameraYaw)*(1-Math.exp(-dt*5));
+    const a=cameraYaw+(behind?Math.PI:0),fx=Math.sin(a),fz=Math.cos(a),distance=4.5+s.speed*.035;
+    cam=[s.x-fx*distance,ground+2.42+s.speed*.012,s.z-fz*distance];
+    target=[s.x+fx*2.4,ground+.98,s.z+fz*2.4];
+  }
+  if(!garage&&(!firstPerson||behind)){
+    eye=eye?eye.map((v,i)=>mix(v,cam[i],1-Math.exp(-dt*14))):cam;
+    cam=eye;
+    cam[1]=Math.max(cam[1],track().height(cam[0],cam[2])+1.35);
+  } else eye=null;
+  renderer.begin(cam,target,fov,colour(track().sky),firstPerson&&!behind?s.lean*.24:0);
+  renderer.draw(trackMesh);
+  drawSpectators(renderer,peopleMesh,circuit.spectators,s,track().height,now);
+  renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
+  vehicleMesh.draw(pose(s.x,ground,s.z,s.yaw,s.pitch,s.lean),s.steer*.3,s.spin,!garage&&(behind||!firstPerson));
+}
+let last=0, accumulator=0;
+const fixed=1/120;
+function frame(now){
+  const dt=clamp((now-(last||now))/1000,0,.12);last=now;
+  const control=input();
+  if(screen==='riding'){
+    accumulator+=dt;
+    while(accumulator>=fixed){
+      updateResetHold(control.reset,fixed);
+      tick(resetLatched?{...control,throttle:0,brake:0}:control,fixed);
+      updateAutomaticReset(fixed);
+      moveSpectators(circuit.spectators,rider,fixed);
+      accumulator-=fixed;
+    }
+    updateHUD(now);
+  }else accumulator=0;
+  sound.frame(screen==='riding',rider,vehicle(),resetLatched?0:control.throttle,off);
+  if(screen!=='paused') render(now,dt,control.behind);
+  requestAnimationFrame(frame);
+}
+try{
+  renderer=new Renderer(el('world'));
+  const shadowShape=new Mesh();
+  for(let i=0;i<24;i++){
+    const point=k=>[Math.sin(k*Math.PI/12)*.63,0,Math.cos(k*Math.PI/12)*1.12];
+    shadowShape.tri([0,0,0],point(i),point(i+1),0x32342e);
+  }
+  shadow=renderer.upload(shadowShape);
+  peopleMesh=buildSpectators(renderer);
+  buildCircuit();selectVehicle(0);
+  refreshScores();
+  el('start').disabled=false;
+  requestAnimationFrame(frame);
+}catch(error){
+  el('error').hidden=false;
+  el('error').textContent=error.message;
+  console.error(error);
+}
