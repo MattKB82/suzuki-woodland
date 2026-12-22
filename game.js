@@ -4,7 +4,7 @@ import {tracks,makeTrack} from './tracks.js';
 import {vehicles,buildVehicle} from './vehicles.js';
 import {RideSound} from './sound.js';
 import {Leaderboard,riderName} from './leaderboard.js';
-import {TouchRide} from './touch.js';
+import {TouchRide,protectRideSurface} from './touch.js?v=3';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
 import {spawn,stepRide,LapTimer,angle,recoveryPoint,RESET_PENALTY} from './physics.js';
@@ -38,6 +38,7 @@ const time=t=>Number.isFinite(t)&&t>=0?(() => {
 
 let renderer,circuit,trackMesh,vehicleMesh,shadow,rider,timer;
 let vehicleIndex=0, screen='garage', firstPerson=false;
+protectRideSurface(el('game-viewport'),()=>screen==='riding');
 let noticeUntil=0, cameraYaw=0, eye, off=false;
 const map=el('map').getContext('2d');
 const keys=new Set();
@@ -162,6 +163,7 @@ function start(){
   sessionBest=null;
   firstPerson=false;
   screen='riding';
+  el('game-viewport').classList.add('ride-active');
   rider=null;
   clearResetHold();
   setCrash(null);
@@ -231,6 +233,7 @@ function updateResetHold(held,dt){
 function pause(){
   if(screen==='garage'||submitting) return;
   screen=screen==='riding'?'paused':'riding';
+  el('game-viewport').classList.toggle('ride-active',screen==='riding');
   el('overlay').hidden=screen!=='paused';
   keys.clear();
   clearResetHold();
@@ -252,6 +255,7 @@ function quit(){
   setCrash(null);
   touch.clear();
   screen='garage';keys.clear();
+  el('game-viewport').classList.remove('ride-active');
   clearResetHold();
   el('hud').hidden=true;el('overlay').hidden=true;el('garage').hidden=false;
   updateGarage();el('start').focus();
