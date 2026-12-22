@@ -1,38 +1,46 @@
-import {clamp} from './render.js';
-
 export class TouchRide {
+  held=new Map();
   active=false;
-  steer=0;
-  throttle=0;
-  drift=false;
-  brake=0;
 
-  constructor(panel,steering,drive){
+  constructor(panel){
     this.panel=panel;
-    this.steering=steering;
-    this.drive=drive;
     this.active=matchMedia('(pointer: coarse)').matches;
     this.show();
-    // Hybrid laptops can switch to touch even if a mouse is their primary pointer.
     addEventListener('pointerdown',event=>{
       if(event.pointerType==='touch'&&!this.active){
         this.active=true;
         this.show();
       }
-    },{passive:true});
-    this.bind(steering,event=>{
-      const bounds=steering.getBoundingClientRect();
-      this.steer=clamp((bounds.left+bounds.width/2-event.clientX)/(bounds.width*.39),-1,1);
-      steering.style.setProperty('--steer',(-this.steer*34)+'%');
-    },()=>{
-      this.steer=0;
-      steering.style.setProperty('--steer','0%');
-    });
-    this.bind(drive,event=>{
-      const bounds=drive.getBoundingClientRect();
-      const position=clamp((event.clientY-bounds.top)/bounds.height,0,.999);
-      this.setDrive(position<1/3?'go':position<2/3?'drift':'brake');
-    },()=>this.setDrive(''));
+    },{capture:true,passive:true});
+    for(const button of panel.querySelectorAll('[data-control]')){
+      button.addEventListener('pointerdown',event=>{
+        if(event.button!==0||this.held.has(event.pointerId)) return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        this.held.set(event.pointerId,button);
+        button.dataset.held='true';
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture']){
+        button.addEventListener(type,event=>this.release(event.pointerId));
+      }
+    }
+  }
+
+  get steer(){return Number(this.down('left'))-Number(this.down('right'))}
+  get throttle(){return Number(this.down('gas'))}
+  get brake(){return Number(this.down('brake'))}
+  get drift(){return this.down('drift')}
+
+  down(control){
+    for(const button of this.held.values()) if(button.dataset.control===control) return true;
+    return false;
+  }
+
+  release(pointer){
+    const button=this.held.get(pointer);
+    if(!button) return;
+    this.held.delete(pointer);
+    if(!this.down(button.dataset.control)) delete button.dataset.held;
   }
 
   show(){
@@ -40,42 +48,10 @@ export class TouchRide {
     document.body.classList.toggle('touch-riding',this.active);
   }
 
-  setDrive(zone){
-    this.drive.dataset.zone=zone;
-    this.throttle=Number(zone==='go'||zone==='drift');
-    this.drift=zone==='drift';
-    this.brake=Number(zone==='brake');
-  }
-
-  bind(pad,update,release){
-    let pointer=null;
-    pad.addEventListener('pointerdown',event=>{
-      if(pointer!==null||event.button!==0) return;
-      event.preventDefault();
-      pointer=event.pointerId;
-      pad.setPointerCapture(pointer);
-      update(event);
-    });
-    pad.addEventListener('pointermove',event=>{
-      if(event.pointerId===pointer) update(event);
-    });
-    for(const type of ['pointerup','pointercancel','lostpointercapture']){
-      pad.addEventListener(type,event=>{
-        if(event.pointerId!==pointer) return;
-        pointer=null;
-        release();
-      });
-    }
-    pad.addEventListener('reset-pad',()=>{
-      const previous=pointer;
-      pointer=null;
-      if(previous!==null&&pad.hasPointerCapture(previous)) pad.releasePointerCapture(previous);
-      release();
-    });
-  }
-
   clear(){
-    this.steering.dispatchEvent(new Event('reset-pad'));
-    this.drive.dispatchEvent(new Event('reset-pad'));
+    for(const [pointer,button] of this.held){
+      this.release(pointer);
+      if(button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
+    }
   }
 }

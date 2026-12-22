@@ -121,14 +121,28 @@ select{display:block;width:100%;padding:0 9px}
 .board-panel th:last-child,.board-panel td:last-child {text-align:right}
 .board-panel button {padding:6px 12px}
 #touch-pads {position:absolute;inset:0;pointer-events:none}
-#steer-pad,#drive-pad {position:absolute;bottom:max(12px,env(safe-area-inset-bottom));pointer-events:auto;touch-action:none;user-select:none;overscroll-behavior:none}
-#steer-pad {left:max(10px,env(safe-area-inset-left));width:clamp(133px,39vw,265px);height:79px;display:flex;align-items:center;justify-content:space-between;padding:10px;overflow:hidden}
-#steer-pad b {position:absolute;left:32%;width:36%;text-align:center;border-radius:5px;background:#365446;padding:6px 0;transform:translateX(calc(var(--steer,0%) * 1.7));font-size:.76rem}
-#drive-pad {right:max(10px,env(safe-area-inset-right));width:clamp(104px,26vw,175px);display:grid;padding:4px;gap:2px}
-#drive-pad span {display:grid;place-items:center;height:37px;font-size:.66rem;font-weight:800;background:#1d3931;border-radius:4px}
-#drive-pad span[data-drive="drift"] {background:#47372b}
-#drive-pad span[data-drive="brake"] {background:#3d2731}
-#drive-pad[data-zone="go"] [data-drive="go"],#drive-pad[data-zone="drift"] [data-drive="drift"],#drive-pad[data-zone="brake"] [data-drive="brake"] {outline:2px solid #c6e5a3;background:#477057}
+/* Manipulation keeps normal scrolling and pinch zoom in menus without double-tap zoom. */
+.touch-riding {touch-action:manipulation}
+.touch-riding #world,.touch-riding #hud {touch-action:none}
+.steer-buttons,.drive-buttons {
+  position:absolute;bottom:max(12px,env(safe-area-inset-bottom));
+  display:flex;align-items:flex-end;gap:6px;pointer-events:none
+}
+.steer-buttons {left:max(8px,env(safe-area-inset-left))}
+.drive-buttons {right:max(8px,env(safe-area-inset-right))}
+.pedals {display:grid;gap:6px}
+#touch-pads [data-control] {
+  min-height:48px;width:clamp(45px,13vw,85px);padding:4px;
+  border-radius:9px;font-size:.76rem;font-weight:800;pointer-events:auto;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  background:#1b2928ee;color:#fff
+}
+#touch-pads .steer-buttons button {height:65px;font-size:1.2rem}
+#touch-pads [data-control="drift"] {background:#584526ee;min-height:57px}
+#touch-pads [data-control="gas"] {background:#275245f2}
+#touch-pads [data-control="brake"] {background:#593640f2}
+#touch-pads [data-held="true"] {outline:2px solid #d4e8b7;filter:brightness(1.36)}
+.touch-riding #touch-pads[data-crash="true"] [data-control] {pointer-events:none;opacity:.55}
 #touch-camera {position:absolute;pointer-events:auto;right:14px;top:151px;padding:0 8px;font-size:.7rem}
 .touch-riding .controls {display:none}
 .touch-riding .touch-help {display:block}

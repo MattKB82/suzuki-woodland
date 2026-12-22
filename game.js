@@ -4,6 +4,7 @@ import {vehicles,buildVehicle} from './vehicles.js';
 import {RideSound} from './sound.js';
 import {Leaderboard,riderName} from './leaderboard.js';
 import {TouchRide} from './touch.js';
+import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
 import {spawn,stepRide,LapTimer,angle,recoveryPoint,RESET_PENALTY} from './physics.js';
 
@@ -21,12 +22,12 @@ const vehicleButtons=vehicles.map((vehicle,i)=>{
 });
 const sound=new RideSound();
 const board=new Leaderboard();
-const touch=new TouchRide(el('touch-pads'),el('steer-pad'),el('drive-pad'));
+const touch=new TouchRide(el('touch-pads'));
 const nameField=el('rider-name');
 const boardDialog=el('leaderboard');
 const boardStatus=el('board-status');
 let boardBike=0, riderDisplay='', sessionBest=null, submitting=false;
-let stoppedFor=0, recoveryArmed=false, peopleMesh;
+let stoppedFor=0, recoveryArmed=false, peopleMesh, crashMesh, crash=null;
 try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
 const time=t=>Number.isFinite(t)&&t>=0?(() => {
   const ms=Math.round(t*1000);
@@ -41,7 +42,7 @@ const keys=new Set();
 let padOld=[];
 const resetButton=el('track-reset');
 const resetHoldSeconds=1;
-let resetPointer=null, resetHeldFor=0, resetLatched=false, collisionHint=false;
+let resetPointer=null, resetHeldFor=0, resetLatched=false;
 const attributes=[
   ['Speed','max',[35,42,48,52]],
   ['Acceleration','power',[8,8.8,9.3,10]],
@@ -162,6 +163,7 @@ function start(){
   screen='riding';
   rider=null;
   clearResetHold();
+  setCrash(null);
   el('garage').hidden=true;
   el('hud').hidden=false;
   el('overlay').hidden=true;
@@ -176,13 +178,27 @@ function placeRider(point){
   rider=spawn(point,0);
   rider.points=points;
   rider.launchLocked=launchLocked;
-  cameraYaw=rider.yaw; eye=null; off=false; collisionHint=false;
+  cameraYaw=rider.yaw; eye=null; off=false;
   recoveryArmed=false; stoppedFor=0;
 }
-function recover(automatic=false){
+function recover(message='Track reset'){
   placeRider(recoveryPoint(circuit,timer));
   timer.addResetPenalty();
-  showNotice((automatic?'Auto reset':'Track reset')+' · +'+RESET_PENALTY+' seconds');
+  showNotice(message+' · +'+RESET_PENALTY+' seconds');
+}
+function setCrash(value){
+  crash=value;
+  el('touch-pads').dataset.crash=String(Boolean(value));
+  resetButton.disabled=Boolean(value);
+}
+function beginCrash(speed){
+  setCrash(startCrash(rider,vehicleMesh.seatY,speed,track().height));
+  clearResetHold();
+  touch.clear();
+  stoppedFor=0;
+  eye=null;
+  sound.cue('impact',speed);
+  showNotice('Crash · resetting to track',CRASH_SECONDS+.15);
 }
 function updateAutomaticReset(dt){
   if(Math.abs(rider.speed)>.35){
@@ -190,7 +206,7 @@ function updateAutomaticReset(dt){
     stoppedFor=0;
   }else if(!resetLatched&&recoveryArmed){
     stoppedFor+=dt;
-    if(stoppedFor>=5) recover(true);
+    if(stoppedFor>=5) recover('Auto reset');
   }
 }
 function clearResetHold(){
@@ -232,6 +248,7 @@ function camera(){
 }
 function quit(){
   if(submitting) return;
+  setCrash(null);
   touch.clear();
   screen='garage';keys.clear();
   clearResetHold();
@@ -267,7 +284,7 @@ el('sound').onclick=()=>{
 el('pause').onclick=el('resume').onclick=pause;
 el('quit').onclick=quit;
 resetButton.addEventListener('pointerdown',e=>{
-  if(e.button!==0||screen!=='riding') return;
+  if(e.button!==0||screen!=='riding'||crash) return;
   if(e.pointerType==='touch'){
     recover();
     return;
@@ -330,10 +347,9 @@ function tick(control,dt){
   const impactSpeed=Math.abs(rider.speed);
   off=stepRide(rider,control,vehicle(),track(),circuit,dt);
   if(rider.impact){
-    if(!collisionHint) sound.cue('impact',impactSpeed);
-    collisionHint=true;
+    beginCrash(impactSpeed);
+    return;
   }
-  else if(rider.speed!==0) collisionHint=false;
   const result=timer.tick(prev,rider,dt);
   if(result) sound.cue(result.type);
   if(result?.type==='lap'){
@@ -376,7 +392,7 @@ function updateHUD(now){
   el('gear').textContent=rider.speed<0?'R':Math.min(6,1+Math.floor(rpm));
   el('rpm').style.setProperty('--rpm',Math.min(100,30+(rpm%1)*70)+'%');
   el('points').textContent=Math.floor(rider.points).toLocaleString('en-GB');
-  el('slide').textContent=rider.slide?'CONTROLLED DRIFT ×'+Math.min(3,1+rider.combo*.4).toFixed(1):collisionHint?'HOLD BRAKE TO REVERSE':off?'OFF TRACK':'';
+  el('slide').textContent=rider.slide?'CONTROLLED DRIFT ×'+Math.min(3,1+rider.combo*.4).toFixed(1):crash?'RESETTING TO TRACK':off?'OFF TRACK':'';
   if(now>=noticeUntil) el('notice').textContent='';
   drawMap(rider);
 }
@@ -384,6 +400,7 @@ function render(now,dt,behind=false){
   const garage=screen==='garage';
   const s=garage?spawn(circuit.points[10],0):rider;
   const ground=track().height(s.x,s.z)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
+  const cockpit=firstPerson&&!behind&&!crash;
   let cam,target,fov=.96;
   if(garage){
     const grade=(track().height(s.x+sx,s.z+cz)-track().height(s.x-sx,s.z-cz))*.5;
@@ -393,26 +410,33 @@ function render(now,dt,behind=false){
     cam=[s.x-Math.sin(orbit)*distance,ground+1.58,s.z-Math.cos(orbit)*distance];
     target=[s.x+Math.cos(orbit)*1.43,ground+.77,s.z-Math.sin(orbit)*1.43];
     fov=.8;
-  } else if(firstPerson&&!behind){
+  } else if(cockpit){
     cam=[s.x-sx*.24,ground+vehicleMesh.seatY+.47,s.z-cz*.24];
     target=[s.x+sx*14,cam[1]-1.92-s.pitch*10,s.z+cz*14];
     fov=1.10+rider.speed*.002;
   } else {
     cameraYaw+=angle(s.heading-cameraYaw)*(1-Math.exp(-dt*5));
-    const a=cameraYaw+(behind?Math.PI:0),fx=Math.sin(a),fz=Math.cos(a),distance=4.5+s.speed*.035;
+    const a=cameraYaw+(behind&&!crash?Math.PI:0),fx=Math.sin(a),fz=Math.cos(a),distance=4.5+s.speed*.035;
     cam=[s.x-fx*distance,ground+2.42+s.speed*.012,s.z-fz*distance];
     target=[s.x+fx*2.4,ground+.98,s.z+fz*2.4];
+    if(crash){
+      const torso=crash.points[1];
+      target=[mix(s.x,torso.x,.65),mix(ground+.55,torso.y,.70),mix(s.z,torso.z,.65)];
+    }
   }
-  if(!garage&&(!firstPerson||behind)){
+  if(!garage&&!cockpit){
     eye=eye?eye.map((v,i)=>mix(v,cam[i],1-Math.exp(-dt*14))):cam;
     cam=eye;
     cam[1]=Math.max(cam[1],track().height(cam[0],cam[2])+1.35);
   } else eye=null;
-  renderer.begin(cam,target,fov,colour(track().sky),firstPerson&&!behind?s.lean*.24:0);
+  renderer.begin(cam,target,fov,colour(track().sky),cockpit?s.lean*.24:0);
   renderer.draw(trackMesh);
   drawSpectators(renderer,peopleMesh,circuit.spectators,s,track().height,now);
   renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
-  vehicleMesh.draw(pose(s.x,ground,s.z,s.yaw,s.pitch,s.lean),s.steer*.3,s.spin,!garage&&(behind||!firstPerson));
+  const fall=crash?1-Math.exp(-crash.time*6):0;
+  const roll=crash?mix(s.lean,crash.side*1.42,fall):s.lean;
+  vehicleMesh.draw(pose(s.x,ground+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!garage&&!cockpit&&!crash);
+  if(crash) drawCrashRider(renderer,crashMesh,crash,s.yaw);
 }
 let last=0, accumulator=0;
 const fixed=1/120;
@@ -422,15 +446,23 @@ function frame(now){
   if(screen==='riding'){
     accumulator+=dt;
     while(accumulator>=fixed){
-      updateResetHold(control.reset,fixed);
-      tick(resetLatched?{...control,throttle:0,brake:0}:control,fixed);
-      updateAutomaticReset(fixed);
+      if(crash){
+        stepCrash(crash,fixed,track().height);
+        if(crash.time>=CRASH_SECONDS){
+          setCrash(null);
+          recover('Crash recovery');
+        }
+      }else{
+        updateResetHold(control.reset,fixed);
+        tick(resetLatched?{...control,throttle:0,brake:0}:control,fixed);
+        if(!crash) updateAutomaticReset(fixed);
+      }
       moveSpectators(circuit.spectators,rider,fixed);
       accumulator-=fixed;
     }
     updateHUD(now);
   }else accumulator=0;
-  sound.frame(screen==='riding',rider,vehicle(),resetLatched?0:control.throttle,off);
+  sound.frame(screen==='riding',rider,vehicle(),resetLatched||crash?0:control.throttle,off);
   if(screen!=='paused') render(now,dt,control.behind);
   requestAnimationFrame(frame);
 }
@@ -443,6 +475,7 @@ try{
   }
   shadow=renderer.upload(shadowShape);
   peopleMesh=buildSpectators(renderer);
+  crashMesh=buildCrashRider(renderer);
   buildCircuit();selectVehicle(0);
   refreshScores();
   el('start').disabled=false;

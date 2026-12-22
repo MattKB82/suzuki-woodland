@@ -59,9 +59,16 @@
   <button id="track-reset" type="button"><span class="reset-desktop">Hold to reset to track</span><span class="reset-touch">Reset to Track</span> <small id="reset-cost">+5 s</small></button>
   <div class="controls">WASD / arrows · Hold brake to reverse · Space drift · C camera · Hold R to reset · Esc pause</div>
   <div id="touch-pads" hidden>
-    <div id="steer-pad" class="glass" aria-label="Slide left and right to steer"><span>◀</span><b>STEER</b><span>▶</span></div>
-    <div id="drive-pad" class="glass" aria-label="Slide from throttle to drift or brake">
-      <span data-drive="go">GO</span><span data-drive="drift">GO + DRIFT</span><span data-drive="brake">BRAKE / REVERSE</span>
+    <div class="steer-buttons" role="group" aria-label="Steering">
+      <button type="button" data-control="left" aria-label="Steer left">◀</button>
+      <button type="button" data-control="right" aria-label="Steer right">▶</button>
+    </div>
+    <div class="drive-buttons" role="group" aria-label="Throttle, brake and drift">
+      <button type="button" data-control="drift">Drift</button>
+      <div class="pedals">
+        <button type="button" data-control="gas">Gas</button>
+        <button type="button" data-control="brake">Brake</button>
+      </div>
     </div>
     <button id="touch-camera" type="button">Camera</button>
   </div>
@@ -71,8 +78,8 @@
     <p class="overline">WOODLAND TIME TRIAL</p><h2>Paused</h2>
     <p>Session best <strong id="session-best">—</strong></p>
     <p id="submit-status" role="status"></p>
-    <p class="touch-help">Left thumb steers. Slide your right thumb from GO to GO + DRIFT to slide without lifting off the throttle.</p>
-    <p>Time Trial · Cross all seven checkpoints in order, then the finish line. A track reset adds 5 seconds.</p>
+    <p class="touch-help">Hold either arrow to steer. Gas, Brake and Drift work independently and can be held together.</p>
+    <p>Time Trial · Cross all seven checkpoints in order, then the finish line. Crashes and track resets add 5 seconds.</p>
     <button id="submit-time" class="primary">Submit best lap &amp; exit <span>↗</span></button>
     <button id="resume">Resume</button><button id="quit">Exit without submitting</button>
   </div>
