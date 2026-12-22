@@ -116,9 +116,12 @@ button:disabled {opacity:.5;cursor:default}
   display:flex;flex-direction:column;justify-content:space-between;
   pointer-events:none;font-variant-numeric:tabular-nums
 }
-.hud-top {display:flex;align-items:flex-start;justify-content:space-between;gap:var(--hud-gap)}
+.hud-top {
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:start;gap:var(--hud-gap)
+}
 .glass {background:#0a1425e6;border:1px solid #a2b8d465;border-radius:6px;padding:9px 12px}
-.timing {min-width:0;max-width:68%;overflow-wrap:anywhere}
+.timing {min-width:0;max-width:100%;justify-self:start;overflow-wrap:anywhere}
 #lap-time {font:700 clamp(19px,4cqw,33px) ui-monospace,monospace;margin:2px 0}
 .splits {display:flex;flex-wrap:wrap;gap:1px 8px;font-size:.71rem;color:var(--mist)}
 .splits b {color:white;white-space:nowrap}
@@ -127,28 +130,34 @@ button:disabled {opacity:.5;cursor:default}
 #checkpoints {display:block;appearance:none;width:100%;height:4px;margin-top:4px;accent-color:#71b0ff}
 #checkpoints::-webkit-progress-bar {background:#26384e}
 #checkpoints::-webkit-progress-value {background:#71b0ff}
-.hud-right {display:grid;justify-items:end;gap:5px}
-.hud-actions,.hud-navigation {display:flex;justify-content:flex-end;align-items:flex-start;gap:5px}
+.hud-right {min-width:0;display:grid;justify-items:end;gap:5px}
+.hud-actions {display:flex;justify-content:flex-end;align-items:flex-start;gap:5px}
+.hud-navigation {display:grid;justify-items:end;gap:5px}
 .hud-right button {pointer-events:auto;white-space:nowrap;font-size:.76rem}
 #map {display:block;width:clamp(69px,16cqw,178px);height:auto;background:#0a1425bb;border-radius:6px}
+.hud-right #touch-camera {
+  min-height:42px;padding:4px 10px;font-size:.76rem;font-weight:750;
+  background:#594b8c;border-color:#b2a3ec
+}
+.hud-right #touch-camera:hover {background:#6c5ba8}
 #notice,#auto-reset {position:absolute;left:50%;transform:translateX(-50%);text-align:center}
 #notice {top:35%;width:90%;font-size:clamp(13px,3.1cqw,30px);font-weight:850;text-shadow:0 2px 12px #000,0 1px 4px #000}
 #auto-reset {top:47%;min-width:145px}
 #auto-reset small {display:block;color:#d6e6d1}
 .hud-bottom {display:grid;gap:var(--hud-gap)}
-.hud-stats {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:5px;align-items:end}
-.drift {grid-column:1;grid-row:1;justify-self:start;min-width:0}
+.hud-stats {display:flex;justify-content:space-between;gap:5px;align-items:end}
+.drift {min-width:0}
 .drift strong {font-size:1.35rem}
 #slide {color:#ffd753;font-weight:750;font-size:.69rem;line-height:1.2}
 .speed {
-  grid-column:3;grid-row:1;justify-self:end;display:grid;
+  display:grid;
   grid-template-columns:auto auto;gap:2px 9px;min-width:75px
 }
 .speed strong {font-size:clamp(18px,3.25cqw,32px);line-height:1}
 .speed small {display:block;color:var(--mist);font-size:.63rem}
 #rpm {grid-column:span 2;background:linear-gradient(90deg,#56a0ff var(--rpm,0%),#293b52 0);height:4px}
 #track-reset {
-  grid-column:2;grid-row:1;pointer-events:auto;touch-action:none;user-select:none;
+  grid-column:2;justify-self:center;pointer-events:auto;touch-action:none;user-select:none;
   white-space:nowrap;padding:4px 7px;
   background:linear-gradient(90deg,#2c5b91 var(--hold,0%),#111c2dea 0)
 }
@@ -161,15 +170,18 @@ button:disabled {opacity:.5;cursor:default}
 .steer-buttons,.drive-buttons {display:flex;align-items:flex-end;gap:5px}
 .pedals {display:grid;gap:5px}
 #touch-pads [data-control] {
-  min-height:44px;width:clamp(43px,10cqw,81px);padding:2px;
+  min-height:clamp(48px,11cqh,65px);width:clamp(49px,12cqw,108px);padding:2px;
   border-radius:8px;font-size:.75rem;font-weight:800;pointer-events:auto;
   touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   background:#1b2928ee;color:#fff
 }
-#touch-pads .steer-buttons button {height:clamp(46px,14cqh,64px);font-size:1.2rem}
+#touch-pads .steer-buttons button {height:clamp(58px,15cqh,86px);font-size:1.2rem}
 #touch-pads [data-control="drift"] {background:#584526ee}
-#touch-pads [data-control="gas"] {background:#275245f2}
-#touch-pads [data-control="brake"] {background:#593640f2}
+#touch-pads [data-control="gas"] {
+  width:clamp(62px,15cqw,132px);height:clamp(65px,17cqh,101px);
+  font-size:.94rem;background:#275245f2
+}
+#touch-pads [data-control="brake"] {justify-self:end;background:#593640f2}
 #touch-pads [data-held="true"] {outline:2px solid #d4e8b7;outline-offset:-2px;filter:brightness(1.36)}
 .touch-riding #touch-pads[data-crash="true"] [data-control] {pointer-events:none;opacity:.55}
 
@@ -194,22 +206,23 @@ button:disabled {opacity:.5;cursor:default}
 .board-panel th,.board-panel td {text-align:left;border-bottom:1px solid #3a5140;padding:5px;font-variant-numeric:tabular-nums}
 .board-panel th:last-child,.board-panel td:last-child {text-align:right}
 
+@container game (max-width:680px) {
+  .pause-extra {display:none}
+}
 @container game (max-width:530px) {
   #garage {background:linear-gradient(90deg,#0a150ff0,#0a150fb0)}
-  .pause-extra {display:none}
   .glass {padding:5px 7px}
   .hud-right button {min-height:36px;padding:3px 5px;font-size:.65rem}
-  .timing {max-width:61%}
   .timing .overline,#slide {letter-spacing:.06em;font-size:.6rem}
-  #track-reset {font-size:.70rem;min-height:37px}
+  #track-reset {font-size:.68rem;min-height:38px;padding-inline:5px;white-space:normal;line-height:1.16;max-width:74px}
+  #track-reset small {display:block;padding:0}
+  .hud-actions {gap:3px}
   .hud-stats .overline {font-size:.58rem;letter-spacing:.04em}
 }
 @container game (max-width:340px) {
   .vehicle-stats {font-size:.66rem;column-gap:4px}
   .garage-actions button {font-size:.79rem}
-  #touch-camera {font-size:.60rem}
   #map {width:58px}
-  #track-reset {white-space:normal;line-height:1.12}
 }
 @container game (max-height:510px) and (min-width:485px) {
   #garage-content {width:min(100%,920px);grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center}
@@ -228,13 +241,11 @@ button:disabled {opacity:.5;cursor:default}
   #auto-reset {top:51%;padding:3px 6px;font-size:.8rem}
   .touch-riding .hud-bottom {position:relative}
   .touch-riding .hud-stats {
-    margin-inline:min(29cqw,170px);
-    grid-template-columns:minmax(0,1fr) auto;
-    align-items:end
+    margin-inline:min(34cqw,250px);
+    justify-content:flex-end;
+    min-height:70px
   }
   .touch-riding .hud-stats .drift {display:none}
-  .touch-riding .speed {grid-column:2;margin-left:4px}
-  .touch-riding #track-reset {grid-column:1;justify-self:end;font-size:.72rem}
   .touch-riding #touch-pads {position:absolute;inset:auto 0 0;pointer-events:none}
 }
 @container game (max-height:300px) {
@@ -242,14 +253,10 @@ button:disabled {opacity:.5;cursor:default}
   #garage-content {padding-block:6px}
   .intro {margin-bottom:5px}
   .vehicle-choices button {min-height:38px}
-  #touch-pads [data-control] {min-height:40px}
   .pause-panel button {min-height:34px}
 }
 @container game (max-height:420px) and (max-width:530px) {
-  .touch-riding .hud-stats {margin-inline:0}
+  .touch-riding .hud-stats {margin-inline:0;justify-content:space-between;min-height:0}
   .touch-riding .hud-stats .drift {display:block}
-  .touch-riding .hud-stats {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
-  .touch-riding #track-reset {grid-column:2}
-  .touch-riding .speed {grid-column:3}
   .touch-riding #touch-pads {position:static}
 }

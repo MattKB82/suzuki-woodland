@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Rally | Suzuki Racing Experience</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="game-viewport">
@@ -58,9 +58,10 @@
 <div id="hud" hidden>
   <div class="hud-top">
   <div class="timing glass"><p class="overline" id="session-label"></p><div id="lap-time">—</div><div class="splits"><span>LAST <b id="last-time">—</b></span><span>SESSION BEST <b id="best-time">—</b></span></div><p id="gate"></p><progress id="checkpoints" max="7" value="0" aria-label="Checkpoints cleared"></progress><p id="penalty" hidden></p></div>
+  <button id="track-reset" type="button"><span class="reset-desktop">Hold to reset to track</span><span class="reset-touch">Reset to Track</span> <small id="reset-cost">+5 s</small></button>
   <div class="hud-right">
     <div class="hud-actions"><button id="sound" type="button" aria-pressed="false">Mute</button><button id="pause" type="button" aria-label="Pause or submit time">Pause<span class="pause-extra"> / Submit Time</span></button></div>
-    <div class="hud-navigation"><button id="touch-camera" type="button">Camera</button><canvas id="map" width="180" height="130" aria-label="Circuit map"></canvas></div>
+    <div class="hud-navigation"><canvas id="map" width="180" height="130" aria-label="Circuit map"></canvas><button id="touch-camera" type="button">Camera</button></div>
   </div>
   </div>
   <div id="notice" aria-live="polite"></div>
@@ -72,7 +73,6 @@
   <div class="hud-stats">
   <div class="drift glass"><p class="overline">STYLE POINTS</p><strong id="points">0</strong><div id="slide"></div></div>
   <div class="speed glass"><div><strong id="mph">0</strong><small>MPH</small></div><div><strong id="gear">1</strong><small>GEAR</small></div><div id="rpm"></div></div>
-  <button id="track-reset" type="button"><span class="reset-desktop">Hold to reset to track</span><span class="reset-touch">Reset to Track</span> <small id="reset-cost">+5 s</small></button>
   </div>
   <div class="controls">WASD / arrows · Hold brake to reverse · Space drift · C camera · Hold R to reset · Esc pause</div>
   <div id="touch-pads" hidden>
