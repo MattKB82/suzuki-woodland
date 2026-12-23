@@ -280,3 +280,11 @@ button:disabled {opacity:.5;cursor:default}
   border-color:#697c69;background:#253b30;font-size:.69rem;font-weight:700
 }
 #garage-audio[aria-pressed="true"] {border-color:#8bba73}
+
+
+#garage .brand {display:flex;align-items:center;gap:5px}
+#garage .version {color:#bacdba;font:650 .68rem ui-monospace,monospace;white-space:nowrap}
+@container game (max-width:360px) {
+  #garage .brand-mark {width:66px}
+  #garage .garage-art {width:clamp(72px,22cqw,100px);min-width:0}
+}

@@ -1,13 +1,14 @@
 import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=2';
 import {fitViewport} from './viewport.js';
-import {tracks,makeTrack} from './tracks.js?v=6';
-import {vehicles,buildVehicle} from './vehicles.js';
-import {RideSound} from './sound.js?v=6';
+import {tracks,makeTrack} from './tracks.js?v=7';
+import {vehicles,buildVehicle} from './vehicles.js?v=7';
+import {RideSound} from './sound.js?v=7';
 import {Leaderboard,riderName} from './leaderboard.js?v=5';
 import {TouchRide,protectRideSurface} from './touch.js?v=3';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
-import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=6';
+import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=7';
+import {makeSuspension,stepSuspension} from './suspension.js';
 import {RaceController,actions,buttonName,navigateMenu} from './controller.js';
 
 const el=id=>document.getElementById(id);
@@ -33,6 +34,7 @@ const boardDialog=el('leaderboard');
 const boardStatus=el('board-status');
 let boardBike=0, riderDisplay='', sessionBest=null;
 let stoppedFor=0, recoveryArmed=false, peopleMesh, crashMesh, crash=null;
+let suspension=makeSuspension();
 try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
 const time=t=>Number.isFinite(t)&&t>=0?(() => {
   const ms=Math.round(t*1000);
@@ -255,6 +257,7 @@ function placeRider(point){
   rider.launchLocked=launchLocked;
   cameraYaw=rider.yaw; eye=null; off=false;
   recoveryArmed=false; stoppedFor=0;
+  suspension=makeSuspension();
   limits.clear();
 }
 function recover(message='Track reset'){
@@ -417,13 +420,16 @@ function input(){
 }
 function tick(control,dt){
   const prev={x:rider.x,z:rider.z};
-  const impactSpeed=Math.abs(rider.speed), wasAirborne=rider.airLift>.09;
+  const impactSpeed=Math.abs(rider.speed), wasAirborne=rider.airborne;
+  const verticalSpeed=rider.verticalSpeed;
   off=stepRide(rider,control,vehicle(),track(),circuit,dt);
   if(rider.impact){
     beginCrash(impactSpeed);
     return;
   }
-  if(wasAirborne&&!rider.airborne) sound.cue('land');
+  const landingSpeed=wasAirborne&&!rider.airborne?Math.max(0,-verticalSpeed):0;
+  if(landingSpeed>.75) sound.cue('land');
+  stepSuspension(suspension,rider,control,dt,landingSpeed);
   if(timer.start!==null&&!timer.invalid){
     const outcome=limits.check(circuit,track().width,prev,rider,dt);
     if(outcome==='invalid'){
@@ -496,6 +502,8 @@ function render(now,dt,behind=false){
   const s=garage?spawn(circuit.points[10],0):rider;
   const ground=track().height(s.x,s.z)+.19, rideY=(s.rideY??ground-.19)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
   const cockpit=firstPerson&&!behind&&!crash;
+  const movement=garage||crash?null:suspension;
+  const bodyDip=movement?(movement.front+movement.rear)*.5:0;
   let cam,target,fov=.96;
   if(garage){
     const grade=(track().height(s.x+sx,s.z+cz)-track().height(s.x-sx,s.z-cz))*.5;
@@ -506,13 +514,13 @@ function render(now,dt,behind=false){
     target=[s.x+Math.cos(orbit)*1.43,ground+.77,s.z-Math.sin(orbit)*1.43];
     fov=.8;
   } else if(cockpit){
-    cam=[s.x-sx*.24,rideY+vehicleMesh.seatY+.47,s.z-cz*.24];
+    cam=[s.x-sx*.24,rideY+vehicleMesh.seatY+.47-bodyDip*.65,s.z-cz*.24];
     target=[s.x+sx*14,cam[1]-1.92-s.pitch*10,s.z+cz*14];
     fov=1.10+rider.speed*.002;
   } else {
     cameraYaw+=angle(s.heading-cameraYaw)*(1-Math.exp(-dt*5));
     const a=cameraYaw+(behind&&!crash?Math.PI:0),fx=Math.sin(a),fz=Math.cos(a),distance=4.5+s.speed*.035;
-    cam=[s.x-fx*distance,rideY+2.42+s.speed*.012,s.z-fz*distance];
+    cam=[s.x-fx*distance,rideY+2.42+s.speed*.012-bodyDip*.2,s.z-fz*distance];
     target=[s.x+fx*2.4,rideY+.98,s.z+fz*2.4];
     if(crash){
       const torso=crash.points[1];
@@ -530,7 +538,7 @@ function render(now,dt,behind=false){
   renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
   const fall=crash?1-Math.exp(-crash.time*6):0;
   const roll=crash?mix(s.lean,crash.side*1.42,fall):s.lean;
-  vehicleMesh.draw(pose(s.x,rideY+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!garage&&!cockpit&&!crash);
+  vehicleMesh.draw(pose(s.x,rideY+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!garage&&!cockpit&&!crash,movement);
   if(crash) drawCrashRider(renderer,crashMesh,crash,s.yaw);
 }
 let last=0, accumulator=0;

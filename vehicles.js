@@ -57,6 +57,21 @@ function wheel(radius,width,tread,rim,brake){
   }
   return mesh;
 }
+function transformPoint(matrix,[x,y,z]){
+  return [
+    matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12],
+    matrix[1]*x+matrix[5]*y+matrix[9]*z+matrix[13],
+    matrix[2]*x+matrix[6]*y+matrix[10]*z+matrix[14],
+  ];
+}
+function suspensionLink(renderer,mesh,base,top){
+  const dx=top[0]-base[0],dy=top[1]-base[1],dz=top[2]-base[2];
+  const flat=Math.hypot(dx,dz),length=Math.hypot(flat,dy);
+  const transform=pose(...base,Math.atan2(dx,dz),Math.atan2(flat,dy));
+  for(const i of [4,5,6]) transform[i]*=length;
+  renderer.draw(mesh,transform);
+}
+
 export function buildVehicle(renderer,v){
   const adv=v.kind==='de';
   const body=new Mesh(), rider=new Mesh(), bars=new Mesh(), paint=v.paint;
@@ -69,7 +84,6 @@ export function buildVehicle(renderer,v){
   body.box(0,.48,.07,.33,.26,.46,black);
   for(const x of [-1,1]){
     const w=x*(.125);
-    pipe([w,rearR,-axle],[w,.55,-.03],.033);
     pipe([w,.56,-.24],[w,seatY-.04,.43],.025,alloy);
 
     body.box(x*(.22),.51,-.15,.13,.06,.25,seat);
@@ -114,10 +128,11 @@ export function buildVehicle(renderer,v){
   for(let fin=0;fin<6;fin++) body.box(0,.54+fin*.024,-.01,adv?.35:.22,.008,.247,alloy);
 
   const forkX=adv?.105:.089;
-  for(const x of [-forkX,forkX]){
-    bars.cylinder([x,frontR-.015,.031],[x,seatY+.12,-.235],.024,.031,silver,10);
-    bars.cylinder([x,frontR+.209,-.047],[x,seatY+.08,-.219],.032,.036,adv?0xaa894f:black,10);
-  }
+  const tube=new Mesh(), slider=new Mesh(), swing=new Mesh();
+  tube.cylinder([0,0,0],[0,1,0],.023,.023,silver,9);
+  slider.cylinder([0,0,0],[0,1,0],.034,.036,adv?0xaa894f:black,9);
+  swing.cylinder([0,0,0],[0,1,0],.034,.031,silver,8);
+  const forkTube=renderer.upload(tube),forkSlider=renderer.upload(slider),swingArm=renderer.upload(swing);
   if(adv){
     panels(bars,[[-.31,.104,.745,.784],[-.10,.101,.778,.826],[.13,.093,.775,.812],[.29,.068,.731,.77]],black);
     for(const side of [-1,1]){
@@ -160,13 +175,29 @@ export function buildVehicle(renderer,v){
   }
   const whole=renderer.upload(body), person=renderer.upload(rider), steering=renderer.upload(bars);
   return {
-    seatY,draw(transform,steer,spin,showRider) {
-      renderer.draw(whole,transform);
-      renderer.draw(steering,multiply(transform,pose(0,0,axle,steer)));
+    seatY,draw(transform,steer,spin,showRider,suspension){
+      const frontTravel=suspension?.front??0, rearTravel=suspension?.rear??0;
+      const dip=(frontTravel+rearTravel)*.5;
+      const pitch=Math.atan2(frontTravel-rearTravel,axle*2);
+      const chassis=multiply(transform,pose(0,-dip,0,0,pitch));
+      const head=multiply(chassis,pose(0,0,axle,steer));
+      const frontAxle=multiply(transform,pose(0,0,axle,steer));
+      renderer.draw(whole,chassis);
+      renderer.draw(steering,head);
       renderer.draw(back,multiply(transform,pose(0,rearR,-axle,0,spin)));
-      renderer.draw(front,multiply(transform,pose(0,frontR,axle,steer,spin)));
-      if(showRider) renderer.draw(person,transform);
+      renderer.draw(front,multiply(frontAxle,pose(0,frontR,0,0,spin)));
+      for(const side of [-1,1]){
+        const x=side*forkX;
+        const lower=transformPoint(frontAxle,[x,frontR-.015,.031]);
+        const upper=transformPoint(head,[x,seatY+.12,-.235]);
+        const collar=upper.map((value,i)=>value+(lower[i]-value)*.72);
+        suspensionLink(renderer,forkTube,lower,upper);
+        suspensionLink(renderer,forkSlider,collar,upper);
+        suspensionLink(renderer,swingArm,transformPoint(transform,[side*.125,rearR,-axle]),
+          transformPoint(chassis,[side*.125,.55,-.03]));
+      }
+      if(showRider) renderer.draw(person,chassis);
     },
-    dispose(){for(const m of [whole,person,steering,front,back]) renderer.dispose(m)}
+    dispose(){for(const m of [whole,person,steering,front,back,forkTube,forkSlider,swingArm]) renderer.dispose(m)}
   };
 }

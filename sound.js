@@ -86,26 +86,7 @@ export class RideSound {
     texture.connect(tyre).connect(road).connect(master);
     texture.start();
 
-    // Separate gravel-scrape loop with irregular sharp grains under the slide.
-    const skidBuffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
-    const skidSamples=skidBuffer.getChannelData(0);
-    let pulse=0;
-    for(let i=0;i<skidSamples.length;i++){
-      pulse=Math.random()<.012?.55+Math.random()*.45:pulse*.962;
-      const chatter=.55+.4*Math.sin(i/ctx.sampleRate*Math.PI*26);
-      skidSamples[i]=(Math.random()*2-1)*(.14+chatter*pulse*.86);
-    }
-    const skidSource=ctx.createBufferSource();
-    skidSource.buffer=skidBuffer;
-    skidSource.loop=true;
-    const skidFilter=ctx.createBiquadFilter();
-    skidFilter.type='highpass';
-    skidFilter.frequency.value=1300;
-    const skidLevel=ctx.createGain();
-    skidLevel.gain.value=0;
-    skidSource.connect(skidFilter).connect(skidLevel).connect(master);
-    skidSource.start();
-    Object.assign(this,{context:ctx,master,musicBus,engineLevel,engine,harmonic,filter,tyre,road,skidLevel,skidFilter});
+    Object.assign(this,{context:ctx,master,musicBus,engineLevel,engine,harmonic,filter,tyre,road});
   }
 
   frame(active,rider,vehicle,throttle=0,offTrack=false,inMenu=false){
@@ -118,7 +99,6 @@ export class RideSound {
     if(!active){
       set(this.engineLevel.gain,0);
       set(this.road.gain,0);
-      set(this.skidLevel.gain,0);
       if(playMusic) this.menuMusic(now);
       else this.nextNote=null;
       return;
@@ -136,11 +116,10 @@ export class RideSound {
     set(this.filter.frequency,(motor?165:107)+frequency*3+load*305);
     set(this.engineLevel.gain,.046+load*.095);
     const corner=(!rider.airborne&&!offTrack&&speed>4)?Math.abs(rider.steer):0;
-    set(this.tyre.frequency,offTrack?380:530+speed*13+corner*210);
-    set(this.road.gain,rider.airborne?0:Math.min(.11,speed*(offTrack?.0030:.0026)+corner*.037));
-    const skidding=rider.slide&&!rider.airborne;
-    set(this.skidFilter.frequency,1450+speed*39);
-    set(this.skidLevel.gain,skidding?Math.min(.66,.24+speed*.019):0,.035);
+    const drifting=rider.slide&&!rider.airborne&&!offTrack;
+    const scrub=drifting?.017+corner*.006:0;
+    set(this.tyre.frequency,offTrack?380:530+speed*13+corner*210+(drifting?115:0));
+    set(this.road.gain,rider.airborne?0:Math.min(.14,speed*(offTrack?.0030:.0026)+corner*.037+scrub));
   }
 
   cue(type,strength=1) {

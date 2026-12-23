@@ -1,5 +1,5 @@
 import {clamp, mix} from './render.js';
-import {nearest} from './tracks.js?v=6';
+import {nearest} from './tracks.js?v=7';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
