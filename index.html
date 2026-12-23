@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Rally | Suzuki Racing Experience</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="game-viewport">
@@ -42,6 +42,7 @@
       <div class="garage-actions">
         <button id="start" class="primary" disabled>Start Time Trial <span aria-hidden="true">↗</span></button>
         <button id="open-board" type="button">Leaderboard</button>
+        <button id="open-options" type="button">Options</button>
       </div>
     </form>
     <p id="error" role="alert" hidden></p>
@@ -60,7 +61,7 @@
   <div class="timing glass"><p class="overline" id="session-label"></p><div id="lap-time">—</div><div class="splits"><span>LAST <b id="last-time">—</b></span><span>SESSION BEST <b id="best-time">—</b></span></div><p id="gate"></p><progress id="checkpoints" max="7" value="0" aria-label="Checkpoints cleared"></progress><p id="penalty" hidden></p></div>
   <button id="track-reset" type="button"><span class="reset-desktop">Hold to reset to track</span><span class="reset-touch">Reset to Track</span> <small id="reset-cost">+5 s</small></button>
   <div class="hud-right">
-    <div class="hud-actions"><button id="sound" type="button" aria-pressed="false">Mute</button><button id="pause" type="button" aria-label="Pause or submit time">Pause<span class="pause-extra"> / Submit Time</span></button></div>
+    <div class="hud-actions"><button id="sound" type="button" aria-pressed="false">Mute</button><button id="pause" type="button" aria-label="Pause">Pause</button></div>
     <div class="hud-navigation"><canvas id="map" width="180" height="130" aria-label="Circuit map"></canvas><button id="touch-camera" type="button">Camera</button></div>
   </div>
   </div>
@@ -74,7 +75,7 @@
   <div class="drift glass"><p class="overline">STYLE POINTS</p><strong id="points">0</strong><div id="slide"></div></div>
   <div class="speed glass"><div><strong id="mph">0</strong><small>MPH</small></div><div><strong id="gear">1</strong><small>GEAR</small></div><div id="rpm"></div></div>
   </div>
-  <div class="controls">WASD / arrows · Hold brake to reverse · Space drift · C camera · Hold R to reset · Esc pause</div>
+  <div class="controls">WASD / arrows · Hold brake to reverse · Space drift · C camera · Hold R to reset · F restart · Esc pause</div>
   <div id="touch-pads" hidden>
     <div class="steer-buttons" role="group" aria-label="Steering">
       <button type="button" data-control="left" aria-label="Steer left">◀</button>
@@ -97,8 +98,8 @@
     <p id="submit-status" role="status"></p>
     <p class="touch-help">Hold either arrow to steer. Gas, Brake and Drift work independently and can be held together.</p>
     <p>Time Trial · Cross all seven checkpoints in order, then the finish line. Crashes and track resets add 5 seconds.</p>
-    <button id="submit-time" class="primary">Submit best lap &amp; exit <span>↗</span></button>
-    <button id="resume">Resume</button><button id="quit">Exit without submitting</button>
+    <button id="resume" class="primary">Resume <span>↗</span></button>
+    <div class="pause-actions"><button id="restart" type="button">Restart Time Trial</button><button id="pause-options" type="button">Options</button><button id="quit" type="button">Back to garage</button></div>
   </div>
 </div>
 </div>
@@ -114,5 +115,24 @@
     <button id="close-board" type="button">Back to garage</button>
   </section>
 </dialog>
-<script type="module" src="game.js?v=3"></script>
+<dialog id="options" aria-labelledby="options-title">
+  <section class="board-panel">
+    <h2 id="options-title">Options</h2>
+    <h3>Controller</h3>
+    <p>D-pad or left stick to move · A to select · B to go back.</p>
+    <p>Select an action, then press the button or trigger you want to use.</p>
+    <dl id="controller-bindings"></dl>
+    <p id="binding-status" role="status"></p>
+    <button id="steering-stick" type="button">Steering · Left stick</button>
+    <button id="default-bindings" type="button">Restore defaults</button>
+    <h3>Keyboard</h3>
+    <p>WASD or arrows to ride · hold brake to reverse · Space to drift · C for camera · B to look back · hold R to reset · F to restart · Esc to pause.</p>
+    <h3>Touch</h3>
+    <p>Hold Left or Right to steer. Gas, Brake and Drift can be held together. Tap Camera or Reset on the HUD. Quick restart is in Pause.</p>
+    <h3>Audio</h3>
+    <button id="menu-music" type="button" aria-pressed="true">Menu music · On</button>
+    <button id="close-options" type="button">Back</button>
+  </section>
+</dialog>
+<script type="module" src="game.js?v=5"></script>
 </body></html>

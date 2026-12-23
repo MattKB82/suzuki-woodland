@@ -1,13 +1,14 @@
 import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=2';
 import {fitViewport} from './viewport.js';
-import {tracks,makeTrack} from './tracks.js';
+import {tracks,makeTrack} from './tracks.js?v=5';
 import {vehicles,buildVehicle} from './vehicles.js';
-import {RideSound} from './sound.js';
-import {Leaderboard,riderName} from './leaderboard.js';
+import {RideSound} from './sound.js?v=5';
+import {Leaderboard,riderName} from './leaderboard.js?v=5';
 import {TouchRide,protectRideSurface} from './touch.js?v=3';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
-import {spawn,stepRide,LapTimer,angle,recoveryPoint,RESET_PENALTY} from './physics.js';
+import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=5';
+import {RaceController,actions,buttonName,navigateMenu} from './controller.js';
 
 const el=id=>document.getElementById(id);
 fitViewport(document.documentElement);
@@ -23,12 +24,14 @@ const vehicleButtons=vehicles.map((vehicle,i)=>{
   return button;
 });
 const sound=new RideSound();
+const controller=new RaceController();
+const limits=new TrackLimits();
 const board=new Leaderboard();
 const touch=new TouchRide(el('touch-pads'));
 const nameField=el('rider-name');
 const boardDialog=el('leaderboard');
 const boardStatus=el('board-status');
-let boardBike=0, riderDisplay='', sessionBest=null, submitting=false;
+let boardBike=0, riderDisplay='', sessionBest=null;
 let stoppedFor=0, recoveryArmed=false, peopleMesh, crashMesh, crash=null;
 try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
 const time=t=>Number.isFinite(t)&&t>=0?(() => {
@@ -42,7 +45,6 @@ protectRideSurface(el('game-viewport'),()=>screen==='riding');
 let noticeUntil=0, cameraYaw=0, eye, off=false;
 const map=el('map').getContext('2d');
 const keys=new Set();
-let padOld=[];
 const resetButton=el('track-reset');
 const resetHoldSeconds=1;
 let resetPointer=null, resetHeldFor=0, resetLatched=false;
@@ -149,9 +151,52 @@ nameField.addEventListener('input',()=>{
 nameField.addEventListener('change',refreshScores);
 el('entry').addEventListener('submit',event=>{event.preventDefault();start()});
 
+const options=el('options');
+const bindingRows=actions.map(([key,label])=>{
+  const term=document.createElement('dt'),value=document.createElement('dd'),button=document.createElement('button');
+  term.textContent=label;
+  button.type='button';
+  button.onclick=()=>{
+    controller.listening=key;
+    el('binding-status').textContent='Press a controller button for '+label+'.';
+  };
+  value.append(button);
+  el('controller-bindings').append(term,value);
+  return {key,button};
+});
+function updateOptions(){
+  for(const {key,button} of bindingRows) button.textContent=buttonName(controller.bindings[key]);
+  el('steering-stick').textContent='Steering · '+(controller.steering==='right'?'Right stick':'Left stick');
+  el('menu-music').textContent='Menu music · '+(sound.music?'On':'Off');
+  el('menu-music').setAttribute('aria-pressed',String(sound.music));
+}
+function clearBindingPrompt(){
+  controller.listening=null;
+  el('binding-status').textContent='';
+}
+function openOptions(){
+  sound.unlock();
+  clearBindingPrompt();
+  updateOptions();
+  options.showModal();
+}
+el('open-options').onclick=el('pause-options').onclick=openOptions;
+el('close-options').onclick=()=>options.close();
+options.addEventListener('close',clearBindingPrompt);
+el('default-bindings').onclick=()=>{controller.reset();clearBindingPrompt();updateOptions()};
+el('steering-stick').onclick=()=>{
+  controller.steering=controller.steering==='left'?'right':'left';
+  controller.save();
+  updateOptions();
+};
+el('menu-music').onclick=()=>{sound.toggleMusic();sound.unlock();updateOptions()};
+for(const type of ['pointerdown','keydown']){
+  addEventListener(type,()=>sound.unlock(),{once:true,passive:true});
+}
+
 function start(){
   if(!renderer||screen!=='garage') return;
-  if(boardDialog.open) return;
+  if(boardDialog.open||options.open) return;
   riderDisplay=riderName(nameField.value);
   if(!riderDisplay){
     el('name-error').hidden=false;
@@ -161,7 +206,14 @@ function start(){
   try{localStorage.setItem('suzuki-woodland-rider',riderDisplay)}catch{}
   sound.unlock();
   sessionBest=null;
+  el('submit-status').textContent='Times are saved automatically at the finish.';
   firstPerson=false;
+  restart();
+}
+function restart(){
+  if(!renderer||!riderDisplay||options.open) return;
+  keys.clear();
+  touch.clear();
   screen='riding';
   el('game-viewport').classList.add('ride-active');
   rider=null;
@@ -183,6 +235,7 @@ function placeRider(point){
   rider.launchLocked=launchLocked;
   cameraYaw=rider.yaw; eye=null; off=false;
   recoveryArmed=false; stoppedFor=0;
+  limits.clear();
 }
 function recover(message='Track reset'){
   placeRider(recoveryPoint(circuit,timer));
@@ -231,7 +284,7 @@ function updateResetHold(held,dt){
   resetButton.style.setProperty('--hold',Math.min(1,resetHeldFor/resetHoldSeconds)*100+'%');
 }
 function pause(){
-  if(screen==='garage'||submitting) return;
+  if(screen==='garage'||options.open) return;
   screen=screen==='riding'?'paused':'riding';
   el('game-viewport').classList.toggle('ride-active',screen==='riding');
   el('overlay').hidden=screen!=='paused';
@@ -240,8 +293,6 @@ function pause(){
   touch.clear();
   if(screen==='paused'){
     el('session-best').textContent=time(sessionBest);
-    el('submit-time').disabled=sessionBest===null;
-    el('submit-status').textContent=sessionBest===null?'Complete a valid lap to submit a time.':'';
     el('resume').focus();
   }
   else el('pause').blur();
@@ -251,7 +302,6 @@ function camera(){
   showNotice(firstPerson?'First person':'Chase camera',1.1);
 }
 function quit(){
-  if(submitting) return;
   setCrash(null);
   touch.clear();
   screen='garage';keys.clear();
@@ -261,25 +311,11 @@ function quit(){
   updateGarage();el('start').focus();
 }
 el('touch-camera').onclick=camera;
-el('submit-time').onclick=async()=>{
-  if(screen!=='paused'||sessionBest===null||submitting) return;
-  submitting=true;
-  el('submit-time').disabled=true;
-  el('resume').disabled=true;
-  el('quit').disabled=true;
-  el('submit-status').textContent='Saving your best lap…';
-  const result=await board.submit({bike:vehicle().id,name:riderDisplay,ms:Math.round(sessionBest*1000)});
-  submitting=false;
-  el('resume').disabled=false;
-  el('quit').disabled=false;
-  quit();
-  boardBike=vehicleIndex;
-  renderBoard();
-  boardDialog.showModal();
-  boardStatus.textContent=result==='shared'?'Time submitted to the shared leaderboard.':
-    result==='device'?'Shared leaderboard unavailable. Time saved on this device.':
-    'Shared leaderboard and device storage unavailable. Time kept for this tab.';
-};
+el('restart').onclick=restart;
+addEventListener('online',async()=>{
+  await board.retry();
+  refreshScores();
+});
 el('sound').onclick=()=>{
   sound.muted=!sound.muted;
   el('sound').textContent=sound.muted?'Unmute':'Mute';
@@ -313,57 +349,91 @@ for(const event of ['keydown','keyup']){
 }
 resetButton.addEventListener('blur',()=>keys.delete('KeyR'));
 
-const handled=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','KeyR','Escape','KeyB']);
+const handled=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','KeyR','KeyF','Escape','KeyB']);
 addEventListener('keydown',e=>{
-  if(screen==='garage'||!handled.has(e.code)) return;
+  if(screen==='garage'||options.open||!handled.has(e.code)) return;
   e.preventDefault();
   if(e.code==='Escape'&&!e.repeat){pause();return}
   if(screen!=='riding') return;
   if(!e.repeat&&sound.context?.state!=='running') sound.unlock();
   keys.add(e.code);
   if(e.code==='KeyC'&&!e.repeat) camera();
+  if(e.code==='KeyF'&&!e.repeat) restart();
 });
 addEventListener('keyup',e=>keys.delete(e.code));
 addEventListener('blur',()=>{if(screen==='riding')pause();keys.clear()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='riding')pause()});
 function input(){
-  if(boardDialog.open) return {};
   const pad=Array.from(navigator.getGamepads?.()??[]).find(Boolean);
-  const b=pad?.buttons??[], axis=pad?.axes[0]??0;
-  const pressed=i=>b[i]?.pressed&&!padOld[i];
-  const brake=b[6]?.value??0, throttle=b[7]?.value??0;
-  if(screen==='garage'){
-    if(pressed(14)||pressed(15)) selectVehicle((vehicleIndex+1)%vehicles.length);
-    if(pressed(0)) start();
-  } else {
-    if(pressed(9)) pause();
-    else if(screen==='riding'){
-      if(pressed(3)) camera();
-    } else if(pressed(0)) pause();
-    else if(pressed(1)) quit();
+  const state=controller.sample(pad);
+  if(options.open){
+    if(controller.listening){
+      const index=state.pressed.findIndex(Boolean);
+      if(index>=0){controller.remap(controller.listening,index);clearBindingPrompt();updateOptions()}
+    }else if(state.pressed[1]) options.close();
+    else navigateMenu(options,state.nav,state.pressed[0]);
+  }else if(boardDialog.open){
+    if(state.pressed[1]) boardDialog.close();
+    else navigateMenu(boardDialog,state.nav,state.pressed[0]);
+  }else if(screen==='garage'){
+    navigateMenu(el('garage'),state.nav,state.pressed[0]);
+  }else if(screen==='paused'){
+    if(state.pressed[1]||state.hit('pause')) pause();
+    else navigateMenu(el('overlay'),state.nav,state.pressed[0]);
+  }else{
+    if(state.hit('pause')) pause();
+    else if(state.hit('restart')) restart();
+    else if(state.hit('camera')) camera();
   }
-  padOld=b.map(button=>button.pressed);
   const left=keys.has('KeyA')||keys.has('ArrowLeft'),right=keys.has('KeyD')||keys.has('ArrowRight');
-  const stick=Math.sign(axis)*clamp((Math.abs(axis)-.12)/.88,0,1);
-  return {reset:keys.has('KeyR')||b[2]?.pressed||resetPointer!==null,steer:clamp(Number(left)-Number(right)-stick+touch.steer,-1,1),brake:Math.max(brake,touch.brake,Number(keys.has('KeyS')||keys.has('ArrowDown'))),throttle:Math.max(throttle,touch.throttle,Number(keys.has('KeyW')||keys.has('ArrowUp'))),drift:touch.drift||keys.has('Space')||b[0]?.pressed,behind:keys.has('KeyB')||b[5]?.pressed};
+  return {
+    reset:keys.has('KeyR')||state.down('reset')||resetPointer!==null,
+    steer:clamp(Number(left)-Number(right)-state.steer+touch.steer,-1,1),
+    brake:Math.max(state.level('brake'),touch.brake,Number(keys.has('KeyS')||keys.has('ArrowDown'))),
+    throttle:Math.max(state.level('throttle'),touch.throttle,Number(keys.has('KeyW')||keys.has('ArrowUp'))),
+    drift:touch.drift||keys.has('Space')||state.down('drift'),
+    behind:keys.has('KeyB')||state.down('behind'),
+  };
 }
 function tick(control,dt){
   const prev={x:rider.x,z:rider.z};
-  const impactSpeed=Math.abs(rider.speed);
+  const impactSpeed=Math.abs(rider.speed), wasAirborne=rider.airLift>.09;
   off=stepRide(rider,control,vehicle(),track(),circuit,dt);
   if(rider.impact){
     beginCrash(impactSpeed);
     return;
   }
+  if(wasAirborne&&!rider.airborne) sound.cue('land');
+  if(timer.start!==null&&!timer.invalid){
+    const outcome=limits.check(circuit,track().width,prev,rider,dt);
+    if(outcome==='invalid'){
+      timer.invalidate('MAJOR CORNER CUT');
+      showNotice('Major corner cut · lap invalid');
+    }else if(outcome==='penalty'){
+      timer.penalty+=CUT_PENALTY;
+      showNotice('Corner cut · +'+CUT_PENALTY+' seconds');
+    }
+  }
   const result=timer.tick(prev,rider,dt);
   if(result) sound.cue(result.type);
   if(result?.type==='lap'){
+    const row={bike:vehicle().id,name:riderDisplay,ms:Math.round(result.time*1000)};
+    const status=el('submit-status');
+    status.textContent='Lap saved · syncing score…';
+    board.submit(row).then(result=>{
+      if(riderDisplay!==row.name||vehicle().id!==row.bike) return;
+      status.textContent=result==='shared'?'Lap synced to the leaderboard.':
+        result==='device'?'Lap saved on this device · sync pending.':'Lap kept for this session · sync pending.';
+      updateGarageScores();
+      if(boardDialog.open) renderBoard();
+    });
     if(sessionBest===null||result.time<sessionBest){
       sessionBest=result.time;
       showNotice('Session best · '+time(result.time),3);
     }else showNotice('Lap complete · '+time(result.time),3);
-  } else if(result?.type==='start') showNotice('Lap 1');
-  else if(result?.type==='missed') showNotice('CHECKPOINT MISSED',3);
+    limits.clear();
+  } else if(result?.type==='start'){limits.clear();showNotice('Lap 1')}
+  else if(result?.type==='missed'){limits.clear();showNotice(result.reason,3)}
 }
 function drawMap(s){
   const center=90,scale=.51;
@@ -380,12 +450,12 @@ function updateHUD(now){
   el('lap-time').textContent=time(timer.current);
   el('last-time').textContent=time(timer.last);
   el('best-time').textContent=time(sessionBest);
-  el('gate').textContent=timer.invalid?'CHECKPOINT MISSED · Lap invalid':timer.start===null?'Waiting for start':('Lap '+(timer.laps+1)+' · '+(timer.expected?'Checkpoint '+timer.expected+'/'+(circuit.gates.length-1):'Finish line'));
+  el('gate').textContent=timer.invalid?timer.invalidReason+' · Lap invalid':timer.start===null?'Waiting for start':('Lap '+(timer.laps+1)+' · '+(timer.expected?'Checkpoint '+timer.expected+'/'+(circuit.gates.length-1):'Finish line'));
   const checkpoints=el('checkpoints');
   checkpoints.hidden=timer.start===null||timer.invalid;
   checkpoints.value=timer.expected===0?circuit.gates.length-1:timer.expected-1;
   el('penalty').hidden=timer.penalty===0;
-  el('penalty').textContent='RESET PENALTY +' + timer.penalty + ' s';
+  el('penalty').textContent='PENALTY +' + timer.penalty + ' s';
   const notice=el('auto-reset');
   notice.hidden=stoppedFor<2;
   if(!notice.hidden){
@@ -397,14 +467,14 @@ function updateHUD(now){
   el('gear').textContent=rider.speed<0?'R':Math.min(6,1+Math.floor(rpm));
   el('rpm').style.setProperty('--rpm',Math.min(100,30+(rpm%1)*70)+'%');
   el('points').textContent=Math.floor(rider.points).toLocaleString('en-GB');
-  el('slide').textContent=rider.slide?'CONTROLLED DRIFT ×'+Math.min(3,1+rider.combo*.4).toFixed(1):crash?'RESETTING TO TRACK':off?'OFF TRACK':'';
+  el('slide').textContent=rider.slide?'CONTROLLED DRIFT ×'+Math.min(3,1+rider.combo*.4).toFixed(1):crash?'RESETTING TO TRACK':off?'OFF TRACK · SLOWDOWN':rider.airLift>.09?'AIRBORNE':'';
   if(now>=noticeUntil) el('notice').textContent='';
   drawMap(rider);
 }
 function render(now,dt,behind=false){
   const garage=screen==='garage';
   const s=garage?spawn(circuit.points[10],0):rider;
-  const ground=track().height(s.x,s.z)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
+  const ground=track().height(s.x,s.z)+.19, rideY=(s.rideY??ground-.19)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
   const cockpit=firstPerson&&!behind&&!crash;
   let cam,target,fov=.96;
   if(garage){
@@ -416,14 +486,14 @@ function render(now,dt,behind=false){
     target=[s.x+Math.cos(orbit)*1.43,ground+.77,s.z-Math.sin(orbit)*1.43];
     fov=.8;
   } else if(cockpit){
-    cam=[s.x-sx*.24,ground+vehicleMesh.seatY+.47,s.z-cz*.24];
+    cam=[s.x-sx*.24,rideY+vehicleMesh.seatY+.47,s.z-cz*.24];
     target=[s.x+sx*14,cam[1]-1.92-s.pitch*10,s.z+cz*14];
     fov=1.10+rider.speed*.002;
   } else {
     cameraYaw+=angle(s.heading-cameraYaw)*(1-Math.exp(-dt*5));
     const a=cameraYaw+(behind&&!crash?Math.PI:0),fx=Math.sin(a),fz=Math.cos(a),distance=4.5+s.speed*.035;
-    cam=[s.x-fx*distance,ground+2.42+s.speed*.012,s.z-fz*distance];
-    target=[s.x+fx*2.4,ground+.98,s.z+fz*2.4];
+    cam=[s.x-fx*distance,rideY+2.42+s.speed*.012,s.z-fz*distance];
+    target=[s.x+fx*2.4,rideY+.98,s.z+fz*2.4];
     if(crash){
       const torso=crash.points[1];
       target=[mix(s.x,torso.x,.65),mix(ground+.55,torso.y,.70),mix(s.z,torso.z,.65)];
@@ -440,7 +510,7 @@ function render(now,dt,behind=false){
   renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
   const fall=crash?1-Math.exp(-crash.time*6):0;
   const roll=crash?mix(s.lean,crash.side*1.42,fall):s.lean;
-  vehicleMesh.draw(pose(s.x,ground+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!garage&&!cockpit&&!crash);
+  vehicleMesh.draw(pose(s.x,rideY+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!garage&&!cockpit&&!crash);
   if(crash) drawCrashRider(renderer,crashMesh,crash,s.yaw);
 }
 let last=0, accumulator=0;
@@ -467,7 +537,7 @@ function frame(now){
     }
     updateHUD(now);
   }else accumulator=0;
-  sound.frame(screen==='riding',rider,vehicle(),resetLatched||crash?0:control.throttle,off);
+  sound.frame(screen==='riding',rider,vehicle(),resetLatched||crash?0:control.throttle,off,screen==='garage');
   if(screen!=='paused') render(now,dt,control.behind);
   requestAnimationFrame(frame);
 }
@@ -482,7 +552,7 @@ try{
   peopleMesh=buildSpectators(renderer);
   crashMesh=buildCrashRider(renderer);
   buildCircuit();selectVehicle(0);
-  refreshScores();
+  board.retry().then(refreshScores);
   el('start').disabled=false;
   requestAnimationFrame(frame);
 }catch(error){

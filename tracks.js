@@ -1,7 +1,17 @@
 import {Mesh, mix, clamp} from './render.js';
 
+const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
+function woodlandHeight(x,z){
+  const base=4*Math.sin(x/42-z/61)+2.8*Math.cos(z/26);
+  const dx=x-bumpOrigin.x,dz=z-bumpOrigin.z;
+  const along=dx*bumpOrigin.dx+dz*bumpOrigin.dz;
+  const across=Math.abs(dx*bumpOrigin.dz-dz*bumpOrigin.dx);
+  if(along< -8||along>7||across>7) return base;
+  const progress=along<0?(along+8)/8:1-along/7;
+  return base+.82*Math.sin(progress*Math.PI/2)**2*(1-clamp((across-4.5)/2.5,0,1));
+}
 export const tracks = [
-  {id:'forest',name:'Woodland Rally',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:(x,z)=>4*Math.sin(x/42-z/61)+2.8*Math.cos(z/26)},
+  {id:'forest',name:'Woodland Rally',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:woodlandHeight},
 ];
 
 function spline(a,b,c,d,t) {
@@ -21,7 +31,7 @@ export function nearest(points,x,z) {
   const ahead=(x-near.x)*near.dx+(z-near.z)*near.dz>=0;
   const a=ahead?near:prev, b=ahead?next:near, dx=b.x-a.x, dz=b.z-a.z;
   const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
-  return {index, distance:Math.hypot(x-a.x-dx*t,z-a.z-dz*t),near};
+  return {index, distance:Math.hypot(x-a.x-dx*t,z-a.z-dz*t),near,progress:a.s+Math.hypot(dx,dz)*t};
 }
 export function makeTrack(track) {
   let seed=track.seed, length=0;
@@ -41,7 +51,10 @@ export function makeTrack(track) {
   const y=track.height;
   for(let x=-360;x<360;x+=4) for(let z=-360;z<360;z+=4) {
     const shade=.95+rand()*.04+.11*Math.sin(x/15)*Math.cos(z/18);
-    mesh.quad([x,y(x,z),z],[x,y(x,z+4),z+4],[x+4,y(x+4,z+4),z+4],[x+4,y(x+4,z),z],track.ground,shade);
+    const step=x>=-48&&x<=-24&&z>=-104&&z<=-84?1:4;
+    for(let a=x;a<x+4;a+=step) for(let b=z;b<z+4;b+=step){
+      mesh.quad([a,y(a,b),b],[a,y(a,b+step),b+step],[a+step,y(a+step,b+step),b+step],[a+step,y(a+step,b),b],track.ground,shade);
+    }
   }
   for(let i=0;i<22;i++){
     const bearing=i*Math.PI/11;
@@ -122,6 +135,11 @@ export function makeTrack(track) {
       mesh.box(x,base+1.5,z,.32,.25,.32,i===0?0xf1f3f8:0x53a6ff,yaw);
     }
     if(i===0) mesh.box(p.x,y(p.x,p.z)+4.06,p.z,track.width+1.56,.57,.3,0x1f62cc,yaw);
+  }
+  for(const offset of [-half-.55,half+.55]){
+    const p=points[10], [x,h,z]=edge(p,offset,0), yaw=Math.atan2(p.dx,p.dz);
+    mesh.box(x,h+.58,z,.08,1.16,.08,0x544a26,yaw);
+    mesh.box(x,h+1.05,z,.56,.37,.09,0xe9aa39,yaw);
   }
   dressWoodland(mesh,points,gates,obstacles,spectators,edge,rand,half,y);
   return {mesh,points,gates,length,obstacles,spectators};

@@ -3,6 +3,26 @@ export class RideSound {
   context = null;
   muted = false;
   nextImpact = 0;
+  music = true;
+  musicStep = 0;
+  nextNote = null;
+
+  constructor(){
+    try{this.music=localStorage.getItem('woodland-menu-music')!=='off'}catch{}
+  }
+  toggleMusic(){
+    this.music=!this.music;
+    try{localStorage.setItem('woodland-menu-music',this.music?'on':'off')}catch{}
+  }
+  menuMusic(now){
+    const melody=[196,0,293.66,246.94,164.81,0,246.94,220,146.83,0,220,196,174.61,0,261.63,220];
+    if(this.nextNote!==null&&now<this.nextNote) return;
+    const step=this.musicStep++%melody.length;
+    const note=melody[step];
+    if(note) this.tone(note,note,.31,.033,'sine',now);
+    if(step%4===0) this.tone(note/2,note/2,.72,.038,'triangle',now);
+    this.nextNote=now+.245;
+  }
 
   unlock() {
     if(this.muted) return;
@@ -59,12 +79,20 @@ export class RideSound {
     Object.assign(this,{context:ctx,master,engineLevel,engine,harmonic,filter,tyre,road});
   }
 
-  frame(active,rider,vehicle,throttle=0,offTrack=false){
+  frame(active,rider,vehicle,throttle=0,offTrack=false,inMenu=false){
     if(!this.context) return;
     const now=this.context.currentTime;
     const set=(param,value,lag=.07)=>param.setTargetAtTime(value,now,lag);
-    set(this.master.gain,active&&!this.muted?.72:0,.035);
-    if(!active) return;
+    const playMusic=inMenu&&this.music&&!this.muted&&this.context.state==='running';
+    set(this.master.gain,(!this.muted&&(active||playMusic))?.72:0,.035);
+    if(!active){
+      set(this.engineLevel.gain,0);
+      set(this.road.gain,0);
+      if(playMusic) this.menuMusic(now);
+      else this.nextNote=null;
+      return;
+    }
+    this.nextNote=null;
 
     const speed=Math.abs(rider.speed);
     const drive=speed/vehicle.max*5.74;
@@ -76,8 +104,11 @@ export class RideSound {
     set(this.harmonic.frequency,frequency*(motor?2.21:1.98),.11);
     set(this.filter.frequency,(motor?165:107)+frequency*3+load*305);
     set(this.engineLevel.gain,.046+load*.095);
-    set(this.tyre.frequency,rider.slide?2250:offTrack?380:640+speed*24);
-    set(this.road.gain,Math.min(.093,speed*(offTrack?.0030:.0026))+(rider.slide?.125:0));
+    const corner=(!rider.airborne&&!offTrack&&speed>4)?Math.abs(rider.steer):0;
+    set(this.tyre.frequency,rider.slide?2650:offTrack?380:560+speed*14+corner*390);
+    set(this.tyre.Q,rider.slide?1.65:.54);
+    set(this.road.gain,rider.airborne?0:Math.min(.093,speed*(offTrack?.0030:.0026))+
+      (rider.slide?.145:corner*.045));
   }
 
   cue(type,strength=1) {
@@ -87,6 +118,8 @@ export class RideSound {
       if(now<this.nextImpact) return;
       this.nextImpact=now+.38;
       this.tone(86,33,.155,.095*Math.max(.22,Math.min(1,strength/16)),'triangle',now);
+    } else if(type==='land'){
+      this.tone(135,51,.12,.077,'triangle',now);
     } else if(type==='gate'){
       this.tone(660,770,.09,.043,'sine',now);
     } else if(type==='lap'){

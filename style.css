@@ -97,7 +97,7 @@ button:disabled {opacity:.5;cursor:default}
   min-height:39px;border-radius:5px;font-size:16px
 }
 #name-error,#error {color:#ffc4bc;font-size:.75rem;margin-top:4px}
-.garage-actions {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:6px;margin-top:6px}
+.garage-actions {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) auto;gap:5px;margin-top:6px}
 .primary {width:100%;display:flex;justify-content:space-between;align-items:center;gap:3px;background:#1866ed;border-color:#62a0ff;font-weight:750}
 .primary:hover {background:#2578fc}
 #track-info {margin-top:8px}
@@ -194,11 +194,11 @@ button:disabled {opacity:.5;cursor:default}
 .pause-panel p {margin-bottom:6px;font-size:.82rem}
 #submit-status:empty {display:none}
 #resume,#quit {margin-top:5px;width:100%}
-#leaderboard {
+#leaderboard,#options {
   width:min(94vw,520px);max-height:min(86dvh,var(--view-height,86dvh));
   background:#101b17;color:#edf5ed;border:1px solid #647e69;border-radius:10px;padding:0
 }
-#leaderboard::backdrop {background:#08100dda}
+#leaderboard::backdrop,#options::backdrop {background:#08100dda}
 .board-panel {padding:14px}
 .board-panel h2 {font-size:1.7rem;margin-bottom:8px}
 #board-status,#board-personal {margin-top:6px;color:#cadfc7}
@@ -259,4 +259,18 @@ button:disabled {opacity:.5;cursor:default}
   .touch-riding .hud-stats {margin-inline:0;justify-content:space-between;min-height:0}
   .touch-riding .hud-stats .drift {display:block}
   .touch-riding #touch-pads {position:static}
+}
+
+
+.pause-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
+.pause-actions #quit {grid-column:span 2;margin:0}
+#options {overflow:auto}
+#options h3 {margin:10px 0 3px;font-size:.9rem}
+#options p {color:#cadfc7;font-size:.8rem;margin:3px 0}
+#controller-bindings {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center;margin:6px 0;font-size:.8rem}
+#controller-bindings button {min-height:32px;min-width:94px}
+#binding-status:empty {display:none}
+#close-options {margin-left:5px}
+@container game (max-width:530px) {
+ .garage-actions button {font-size:.75rem;line-height:1.12;padding-inline:4px}
 }

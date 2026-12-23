@@ -1,6 +1,7 @@
 import {scoresConfig} from './config.js';
 
-const tableKey='suzuki-woodland-scores-v1';
+const tableKey='suzuki-woodland-scores-v2';
+const pendingKey='suzuki-woodland-pending-v2';
 export function riderName(value){
   const name=value.normalize('NFKC').trim().replace(/\s+/g,' ');
   return /^[\p{L}\p{M}\p{N} ._'’-]{1,24}$/u.test(name)?name:'';
@@ -19,9 +20,12 @@ function sortedScores(rows){
 export class Leaderboard {
   shared=null;
   local=[];
+  pending=[];
+  sending=new Set();
   requestId=0;
   constructor(){
     try{this.local=sortedScores(JSON.parse(localStorage.getItem(tableKey)||'[]'))}catch{}
+    try{this.pending=sortedScores(JSON.parse(localStorage.getItem(pendingKey)||'[]'))}catch{}
   }
   get entries(){return this.shared??this.local}
   personal(name,bike){
@@ -37,7 +41,7 @@ export class Leaderboard {
     const url=new URL(projectUrl);
     if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')) throw Error('Invalid Supabase project URL');
     const response=await fetch(new URL('/rest/v1/rpc/'+action,url),{
-      method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),
+      method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),keepalive:action==='woodland_submit_v2',
       headers:{apikey:publishableKey,'Content-Type':'application/json'},
       body:JSON.stringify(body),
     });
@@ -45,7 +49,7 @@ export class Leaderboard {
     return response;
   }
   async fetch(name=''){
-    const response=await this.rpc('woodland_board',{p_name:name});
+    const response=await this.rpc('woodland_board_v2',{p_name:name});
     const data=await response.json();
     if(!Array.isArray(data.entries)) throw Error('Invalid leaderboard');
     return sortedScores(data.entries);
@@ -55,17 +59,36 @@ export class Leaderboard {
     const result=await this.fetch(name).catch(()=>null);
     if(id===this.requestId) this.shared=result;
   }
+  async flush(row){
+    const key=scoreKey(row);
+    if(this.sending.has(key)) return false;
+    this.sending.add(key);
+    try{
+      // A better lap can finish while the previous request is in flight.
+      for(;;){
+        const next=this.pending.find(item=>scoreKey(item)===key);
+        if(!next) return true;
+        await this.rpc('woodland_submit_v2',{p_bike:next.bike,p_name:next.name,p_ms:next.ms});
+        this.pending=this.pending.filter(item=>scoreKey(item)!==key||item.ms<next.ms);
+        this.save(pendingKey,this.pending);
+      }
+    }catch{return false}
+    finally{this.sending.delete(key)}
+  }
+  async retry(){
+    await Promise.all(this.pending.map(row=>this.flush(row)));
+  }
+  save(key,rows){
+    try{localStorage.setItem(key,JSON.stringify(rows));return true}catch{return false}
+  }
   async submit(row){
     this.local=sortedScores([...this.local,row]);
-    let stored=false;
-    try{localStorage.setItem(tableKey,JSON.stringify(this.local));stored=true}catch{}
+    this.pending=sortedScores([...this.pending,row]);
+    const stored=this.save(tableKey,this.local);
+    this.save(pendingKey,this.pending);
     const id=++this.requestId;
-    try{
-      await this.rpc('woodland_submit',{p_bike:row.bike,p_name:row.name,p_ms:row.ms});
-    }catch{
-      if(id===this.requestId) this.shared=null;
-      return stored?'device':'session';
-    }
+    const sent=await this.flush(row);
+    if(!sent) return stored?'device':'session';
     const result=await this.fetch(row.name).catch(()=>null);
     if(id===this.requestId){
       this.shared=result??sortedScores([...(this.shared??[]),row]);
