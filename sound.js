@@ -15,16 +15,20 @@ export class RideSound {
     try{localStorage.setItem('woodland-menu-music',this.music?'on':'off')}catch{}
   }
   menuMusic(now){
-    const melody=[196,0,293.66,246.94,164.81,0,246.94,220,146.83,0,220,196,174.61,0,261.63,220];
+    const melody=[329.63,392,440,392,293.66,349.23,440,349.23,261.63,329.63,392,329.63,293.66,349.23,440,493.88];
+    const bass=[110,98,130.81,146.83];
     if(this.nextNote!==null&&now<this.nextNote) return;
     const step=this.musicStep++%melody.length;
-    const note=melody[step];
-    if(note) this.tone(note,note,.31,.033,'sine',now);
-    if(step%4===0) this.tone(note/2,note/2,.72,.038,'triangle',now);
-    this.nextNote=now+.245;
+    this.tone(melody[step],melody[step],.29,step%2===0?.105:.069,'triangle',now,this.musicBus);
+    if(step%4===0){
+      const root=bass[step/4];
+      this.tone(root,root,.79,.14,'triangle',now,this.musicBus);
+      this.tone(root*2,root*2,.66,.053,'sine',now+.045,this.musicBus);
+    }
+    this.nextNote=now+.235;
   }
 
-  unlock() {
+  async unlock() {
     if(this.muted) return;
     if(!this.context){
       const Context=globalThis.AudioContext||globalThis.webkitAudioContext;
@@ -32,13 +36,18 @@ export class RideSound {
       try {this.setup(new Context())}
       catch {return}
     }
-    if(this.context.state==='suspended') this.context.resume().catch(()=>{});
+    if(this.context.state!=='running'&&this.context.state!=='closed'){
+      try{await this.context.resume()}catch{}
+    }
   }
 
   setup(ctx){
     const master=ctx.createGain();
     master.gain.value=0;
     master.connect(ctx.destination);
+    const musicBus=ctx.createGain();
+    musicBus.gain.value=0;
+    musicBus.connect(master);
     const filter=ctx.createBiquadFilter();
     filter.type='lowpass';
     filter.frequency.value=220;
@@ -76,7 +85,27 @@ export class RideSound {
     road.gain.value=0;
     texture.connect(tyre).connect(road).connect(master);
     texture.start();
-    Object.assign(this,{context:ctx,master,engineLevel,engine,harmonic,filter,tyre,road});
+
+    // Separate gravel-scrape loop with irregular sharp grains under the slide.
+    const skidBuffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+    const skidSamples=skidBuffer.getChannelData(0);
+    let pulse=0;
+    for(let i=0;i<skidSamples.length;i++){
+      pulse=Math.random()<.012?.55+Math.random()*.45:pulse*.962;
+      const chatter=.55+.4*Math.sin(i/ctx.sampleRate*Math.PI*26);
+      skidSamples[i]=(Math.random()*2-1)*(.14+chatter*pulse*.86);
+    }
+    const skidSource=ctx.createBufferSource();
+    skidSource.buffer=skidBuffer;
+    skidSource.loop=true;
+    const skidFilter=ctx.createBiquadFilter();
+    skidFilter.type='highpass';
+    skidFilter.frequency.value=1300;
+    const skidLevel=ctx.createGain();
+    skidLevel.gain.value=0;
+    skidSource.connect(skidFilter).connect(skidLevel).connect(master);
+    skidSource.start();
+    Object.assign(this,{context:ctx,master,musicBus,engineLevel,engine,harmonic,filter,tyre,road,skidLevel,skidFilter});
   }
 
   frame(active,rider,vehicle,throttle=0,offTrack=false,inMenu=false){
@@ -84,10 +113,12 @@ export class RideSound {
     const now=this.context.currentTime;
     const set=(param,value,lag=.07)=>param.setTargetAtTime(value,now,lag);
     const playMusic=inMenu&&this.music&&!this.muted&&this.context.state==='running';
-    set(this.master.gain,(!this.muted&&(active||playMusic))?.72:0,.035);
+    set(this.master.gain,(!this.muted&&(active||playMusic))?.83:0,.035);
+    set(this.musicBus.gain,playMusic?1:0,.045);
     if(!active){
       set(this.engineLevel.gain,0);
       set(this.road.gain,0);
+      set(this.skidLevel.gain,0);
       if(playMusic) this.menuMusic(now);
       else this.nextNote=null;
       return;
@@ -105,10 +136,11 @@ export class RideSound {
     set(this.filter.frequency,(motor?165:107)+frequency*3+load*305);
     set(this.engineLevel.gain,.046+load*.095);
     const corner=(!rider.airborne&&!offTrack&&speed>4)?Math.abs(rider.steer):0;
-    set(this.tyre.frequency,rider.slide?2650:offTrack?380:560+speed*14+corner*390);
-    set(this.tyre.Q,rider.slide?1.65:.54);
-    set(this.road.gain,rider.airborne?0:Math.min(.093,speed*(offTrack?.0030:.0026))+
-      (rider.slide?.145:corner*.045));
+    set(this.tyre.frequency,offTrack?380:530+speed*13+corner*210);
+    set(this.road.gain,rider.airborne?0:Math.min(.11,speed*(offTrack?.0030:.0026)+corner*.037));
+    const skidding=rider.slide&&!rider.airborne;
+    set(this.skidFilter.frequency,1450+speed*39);
+    set(this.skidLevel.gain,skidding?Math.min(.66,.24+speed*.019):0,.035);
   }
 
   cue(type,strength=1) {
@@ -130,7 +162,7 @@ export class RideSound {
     }
   }
 
-  tone(from,to,duration,volume,wave,at){
+  tone(from,to,duration,volume,wave,at,destination=this.master){
     const ctx=this.context;
     const oscillator=ctx.createOscillator(), gain=ctx.createGain();
     oscillator.type=wave;
@@ -139,7 +171,7 @@ export class RideSound {
     gain.gain.setValueAtTime(.0001,at);
     gain.gain.linearRampToValueAtTime(volume,at+.013);
     gain.gain.exponentialRampToValueAtTime(.0001,at+duration);
-    oscillator.connect(gain).connect(this.master);
+    oscillator.connect(gain).connect(destination);
     oscillator.start(at);
     oscillator.stop(at+duration+.022);
     oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};

@@ -1,13 +1,13 @@
 import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=2';
 import {fitViewport} from './viewport.js';
-import {tracks,makeTrack} from './tracks.js?v=5';
+import {tracks,makeTrack} from './tracks.js?v=6';
 import {vehicles,buildVehicle} from './vehicles.js';
-import {RideSound} from './sound.js?v=5';
+import {RideSound} from './sound.js?v=6';
 import {Leaderboard,riderName} from './leaderboard.js?v=5';
 import {TouchRide,protectRideSurface} from './touch.js?v=3';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js';
-import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=5';
+import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=6';
 import {RaceController,actions,buttonName,navigateMenu} from './controller.js';
 
 const el=id=>document.getElementById(id);
@@ -169,6 +169,7 @@ function updateOptions(){
   el('steering-stick').textContent='Steering · '+(controller.steering==='right'?'Right stick':'Left stick');
   el('menu-music').textContent='Menu music · '+(sound.music?'On':'Off');
   el('menu-music').setAttribute('aria-pressed',String(sound.music));
+  updateGarageAudio();
 }
 function clearBindingPrompt(){
   controller.listening=null;
@@ -189,10 +190,29 @@ el('steering-stick').onclick=()=>{
   controller.save();
   updateOptions();
 };
-el('menu-music').onclick=()=>{sound.toggleMusic();sound.unlock();updateOptions()};
-for(const type of ['pointerdown','keydown']){
-  addEventListener(type,()=>sound.unlock(),{once:true,passive:true});
+el('menu-music').onclick=()=>{sound.toggleMusic();sound.unlock().then(updateOptions)};
+function updateGarageAudio(){
+  const button=el('garage-audio');
+  const ready=sound.context?.state==='running';
+  button.textContent=!ready||sound.muted?'Enable audio':sound.music?'Music on':'Music off';
+  button.setAttribute('aria-pressed',String(ready&&!sound.muted&&sound.music));
 }
+function unlockAudio(){
+  if(sound.muted||sound.context?.state==='running') return;
+  sound.unlock().then(updateGarageAudio);
+}
+for(const type of ['click','touchend','keydown']){
+  addEventListener(type,unlockAudio,{passive:true});
+}
+el('garage-audio').onclick=()=>{
+  if(sound.muted){
+    sound.muted=false;
+    el('sound').textContent='Mute';
+    el('sound').setAttribute('aria-pressed','false');
+  }else if(sound.context?.state==='running') sound.toggleMusic();
+  else if(!sound.music) sound.toggleMusic();
+  sound.unlock().then(updateOptions);
+};
 
 function start(){
   if(!renderer||screen!=='garage') return;
@@ -308,7 +328,7 @@ function quit(){
   el('game-viewport').classList.remove('ride-active');
   clearResetHold();
   el('hud').hidden=true;el('overlay').hidden=true;el('garage').hidden=false;
-  updateGarage();el('start').focus();
+  updateGarage();updateGarageAudio();el('start').focus();
 }
 el('touch-camera').onclick=camera;
 el('restart').onclick=restart;

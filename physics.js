@@ -1,5 +1,5 @@
 import {clamp, mix} from './render.js';
-import {nearest} from './tracks.js?v=5';
+import {nearest} from './tracks.js?v=6';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
@@ -72,28 +72,33 @@ export class TrackLimits {
   }
 }
 
-function stepAir(s,height,oldGround,dt){
-  const floor=height(s.x,s.z);
-  const velocity=s.verticalSpeed-9.81*dt;
-  const next=(s.rideY??oldGround)+velocity*dt;
-  if(next>floor+(s.airborne?.001:.00032)&&s.speed>2){
-    s.rideY=next;
-    s.verticalSpeed=velocity;
-    s.airborne=true;
-    s.airLift=Math.max(s.airLift,next-floor);
-  }else{
-    s.verticalSpeed=s.airborne?0:clamp((floor-oldGround)/dt,-5,5);
+function stepAir(s,track,fromX,fromZ,dt){
+  const floor=track.height(s.x,s.z);
+  if(s.airborne&&!s.impact){
+    s.verticalSpeed-=9.81*dt;
+    const next=s.rideY+s.verticalSpeed*dt;
+    if(next>floor){
+      s.rideY=next;
+      s.airLift=Math.max(s.airLift,next-floor);
+      return;
+    }
+  }else if(!s.impact&&s.speed>=9&&track.takeoff?.(fromX,fromZ,s.x,s.z)){
+    s.verticalSpeed=Math.min(1.25,s.speed*.075);
     s.rideY=floor;
-    s.airborne=false;
-    s.airLift=0;
+    s.airborne=true;
+    return;
   }
+  s.rideY=floor;
+  s.verticalSpeed=0;
+  s.airborne=false;
+  s.airLift=0;
 }
 
 export function stepRide(s,control,v,track,circuit,dt){
   const position=nearest(circuit.points,s.x,s.z);
   const off=position.distance>track.width/2;
-  const oldGround=track.height(s.x,s.z);
-  const floating=s.airborne&&s.rideY-oldGround>.055;
+  const fromX=s.x,fromZ=s.z;
+  const floating=s.airborne;
   const grip=off?.31:track.grip*(track.id==='highland'?v.road:v.dirt);
   const top=v.max*(off?.29:(.72+.28*Math.min(1,grip)));
   const ratio=Math.max(0,s.speed)/top;
@@ -135,9 +140,9 @@ export function stepRide(s,control,v,track,circuit,dt){
     s.x=nextX;
     s.z=nextZ;
   }
-  stepAir(s,track.height,oldGround,dt);
+  stepAir(s,track,fromX,fromZ,dt);
   const slip=Math.abs(angle(s.yaw-s.heading));
-  s.slide=!off&&!floating&&s.speed>6&&slip>.115;
+  s.slide=skid&&!off&&!s.airborne&&s.speed>6&&slip>.075;
   s.combo=s.slide?s.combo+dt:0;
   if(s.slide) s.points+=slip*s.speed*dt*22*Math.min(3,1+s.combo*.4);
   const targetLean=clamp(-turn*speed*.038,-.49,.49)*(v.kind==='quad'?.24:1);

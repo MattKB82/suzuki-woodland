@@ -1,6 +1,15 @@
 import {Mesh, mix, clamp} from './render.js';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
+function woodlandTakeoff(ax,az,bx,bz){
+  const {x,z,dx,dz}=bumpOrigin;
+  const from=(ax-x)*dx+(az-z)*dz;
+  const to=(bx-x)*dx+(bz-z)*dz;
+  if(from>=0||to<0) return false;
+  const fraction=-from/(to-from);
+  const across=(mix(ax,bx,fraction)-x)*dz-(mix(az,bz,fraction)-z)*dx;
+  return Math.abs(across)<=4.2;
+}
 function woodlandHeight(x,z){
   const base=4*Math.sin(x/42-z/61)+2.8*Math.cos(z/26);
   const dx=x-bumpOrigin.x,dz=z-bumpOrigin.z;
@@ -11,7 +20,7 @@ function woodlandHeight(x,z){
   return base+.82*Math.sin(progress*Math.PI/2)**2*(1-clamp((across-4.5)/2.5,0,1));
 }
 export const tracks = [
-  {id:'forest',name:'Woodland Rally',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:woodlandHeight},
+  {id:'forest',name:'Woodland Rally',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:woodlandHeight,takeoff:woodlandTakeoff},
 ];
 
 function spline(a,b,c,d,t) {

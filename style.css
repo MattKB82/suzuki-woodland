@@ -274,3 +274,9 @@ button:disabled {opacity:.5;cursor:default}
 @container game (max-width:530px) {
  .garage-actions button {font-size:.75rem;line-height:1.12;padding-inline:4px}
 }
+
+#garage-audio {
+  min-height:28px;min-width:82px;white-space:nowrap;padding:2px 6px;
+  border-color:#697c69;background:#253b30;font-size:.69rem;font-weight:700
+}
+#garage-audio[aria-pressed="true"] {border-color:#8bba73}
