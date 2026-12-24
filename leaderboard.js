@@ -1,7 +1,5 @@
 import {scoresConfig} from './config.js';
 
-const tableKey='suzuki-woodland-scores-v2';
-const pendingKey='suzuki-woodland-pending-v2';
 export function riderName(value){
   const name=value.normalize('NFKC').trim().replace(/\s+/g,' ');
   return /^[\p{L}\p{M}\p{N} ._'’-]{1,24}$/u.test(name)?name:'';
@@ -23,17 +21,36 @@ export class Leaderboard {
   pending=[];
   sending=new Set();
   requestId=0;
-  constructor(){
-    try{this.local=sortedScores(JSON.parse(localStorage.getItem(tableKey)||'[]'))}catch{}
-    try{this.pending=sortedScores(JSON.parse(localStorage.getItem(pendingKey)||'[]'))}catch{}
+  constructor(course='forest'){
+    this.course=course;
+    this.woodland=course==='forest';
+    const suffix=this.woodland?'v2':'course-v1:'+course;
+    this.tableKey='suzuki-woodland-scores-'+suffix;
+    this.pendingKey='suzuki-woodland-pending-'+suffix;
+    try{this.local=sortedScores(JSON.parse(localStorage.getItem(this.tableKey)||'[]'))}catch{}
+    try{this.pending=sortedScores(JSON.parse(localStorage.getItem(this.pendingKey)||'[]'))}catch{}
   }
   get entries(){return this.shared??this.local}
   personal(name,bike){
     const needle=scoreKey({name,bike});
-    return sortedScores([...this.entries,...this.local]).find(row=>scoreKey(row)===needle)?.ms??null;
+    const best=sortedScores([...this.entries,...this.local]).find(row=>scoreKey(row)===needle)?.ms??null;
+    return best??this.legacyDeviceBest(name,bike);
+  }
+  legacyDeviceBest(name,bike){
+    if(this.woodland||!name) return null;
+    try{
+      const key=JSON.stringify([this.course,bike,name.toLowerCase()]);
+      const ms=Number(localStorage.getItem('woodland-extra-best:'+key));
+      if(Number.isInteger(ms)&&ms>0) return ms;
+    }catch{}
+    return null;
   }
   overall(bike){return this.entries.find(row=>row.bike===bike)?.ms??null}
-  async rpc(action,body){
+  async rpc(submit,body){
+    const action=this.woodland
+      ?(submit?'woodland_submit_v2':'woodland_board_v2')
+      :(submit?'woodland_course_submit':'woodland_course_board');
+    if(!this.woodland) body={...body,p_course:this.course};
     const {projectUrl,publishableKey}=scoresConfig;
     if(!['http:','https:'].includes(location.protocol)||!projectUrl||!publishableKey.startsWith('sb_publishable_')){
       throw Error('Shared leaderboard not configured');
@@ -41,7 +58,7 @@ export class Leaderboard {
     const url=new URL(projectUrl);
     if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')) throw Error('Invalid Supabase project URL');
     const response=await fetch(new URL('/rest/v1/rpc/'+action,url),{
-      method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),keepalive:action==='woodland_submit_v2',
+      method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),keepalive:submit,
       headers:{apikey:publishableKey,'Content-Type':'application/json'},
       body:JSON.stringify(body),
     });
@@ -49,15 +66,15 @@ export class Leaderboard {
     return response;
   }
   async fetch(name=''){
-    const response=await this.rpc('woodland_board_v2',{p_name:name});
+    const response=await this.rpc(false,{p_name:name});
     const data=await response.json();
     if(!Array.isArray(data.entries)) throw Error('Invalid leaderboard');
     return sortedScores(data.entries);
   }
-  async refresh(name=''){
+  async refresh(name='',{keepOnFailure=false}={}){
     const id=++this.requestId;
     const result=await this.fetch(name).catch(()=>null);
-    if(id===this.requestId) this.shared=result;
+    if(id===this.requestId&&(result!==null||!keepOnFailure)) this.shared=result;
   }
   async flush(row){
     const key=scoreKey(row);
@@ -68,9 +85,9 @@ export class Leaderboard {
       for(;;){
         const next=this.pending.find(item=>scoreKey(item)===key);
         if(!next) return true;
-        await this.rpc('woodland_submit_v2',{p_bike:next.bike,p_name:next.name,p_ms:next.ms});
+        await this.rpc(true,{p_bike:next.bike,p_name:next.name,p_ms:next.ms});
         this.pending=this.pending.filter(item=>scoreKey(item)!==key||item.ms<next.ms);
-        this.save(pendingKey,this.pending);
+        this.save(this.pendingKey,this.pending);
       }
     }catch{return false}
     finally{this.sending.delete(key)}
@@ -84,15 +101,12 @@ export class Leaderboard {
   async submit(row){
     this.local=sortedScores([...this.local,row]);
     this.pending=sortedScores([...this.pending,row]);
-    const stored=this.save(tableKey,this.local);
-    this.save(pendingKey,this.pending);
-    const id=++this.requestId;
+    const stored=this.save(this.tableKey,this.local);
+    this.save(this.pendingKey,this.pending);
     const sent=await this.flush(row);
     if(!sent) return stored?'device':'session';
-    const result=await this.fetch(row.name).catch(()=>null);
-    if(id===this.requestId){
-      this.shared=result??sortedScores([...(this.shared??[]),row]);
-    }
+    this.shared=sortedScores([...(this.shared??[]),row]);
+    await this.refresh(row.name,{keepOnFailure:true});
     return 'shared';
   }
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Run | Suzuki Serious.Fun Experience</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="game-viewport">
@@ -17,7 +17,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.04</span>
+      <span class="version">v.06</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -29,6 +29,10 @@
       <h1>Woodland Run</h1>
       <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
     </div>
+    <section class="track-select" aria-labelledby="track-label">
+      <h2 id="track-label">Course</h2>
+      <div id="tracks" class="track-choices" role="group" aria-labelledby="track-label"></div>
+    </section>
     <section aria-labelledby="vehicle-label">
       <h2 id="vehicle-label">Vehicle</h2>
       <div id="vehicles" class="vehicle-choices" role="group" aria-labelledby="vehicle-label"></div>
@@ -37,12 +41,16 @@
     </section>
     </div>
     <div class="garage-entry">
+    <div class="outfit" role="group" aria-label="Rider outfit">
+      <button id="rider-kit" type="button"></button>
+      <button id="rider-helmet" type="button"></button>
+    </div>
     <form id="entry">
       <label for="rider-name">Rider name</label>
       <input id="rider-name" name="rider-name" maxlength="24" placeholder="Enter a name or nickname" autocomplete="nickname" required>
       <p id="name-error" role="alert" hidden>Use up to 24 letters, numbers or simple punctuation.</p>
       <div class="garage-actions">
-        <button id="start" class="primary" disabled>Start Time Trial <span aria-hidden="true">↗</span></button>
+        <button id="start" class="primary" disabled><span id="start-label">Start Time Trial</span> <span aria-hidden="true">↗</span></button>
         <button id="open-board" type="button">Leaderboard</button>
         <button id="open-options" type="button">Options</button>
       </div>
@@ -95,11 +103,11 @@
 </div>
 <div id="overlay" hidden>
   <div class="pause-panel glass">
-    <p class="overline">WOODLAND TIME TRIAL</p><h2>Paused</h2>
+    <p class="overline" id="pause-title">WOODLAND TIME TRIAL</p><h2>Paused</h2>
     <p>Session best <strong id="session-best">—</strong></p>
     <p id="submit-status" role="status"></p>
     <p class="touch-help">Hold either arrow to steer. Gas, Brake and Drift work independently and can be held together.</p>
-    <p>Time Trial · Cross all seven checkpoints in order, then the finish line. Crashes and track resets add 5 seconds.</p>
+    <p id="pause-rules"></p>
     <button id="resume" class="primary">Resume <span>↗</span></button>
     <div class="pause-actions"><button id="restart" type="button">Restart Time Trial</button><button id="pause-options" type="button">Options</button><button id="quit" type="button">Back to garage</button></div>
   </div>
@@ -108,8 +116,8 @@
 </div>
 <dialog id="leaderboard" aria-labelledby="board-title">
   <section class="board-panel">
-    <p class="overline">WOODLAND TIME TRIAL</p>
     <h2 id="board-title">Leaderboard</h2>
+    <div id="board-tracks" class="track-choices track-select" role="group" aria-label="Leaderboard course"></div>
     <div id="board-bikes" class="vehicle-choices"></div>
     <p id="board-status" role="status"></p>
     <p id="board-personal"></p>
@@ -131,10 +139,9 @@
     <p>WASD or arrows to ride · hold brake to reverse · Space to drift · C for camera · B to look back · hold R to reset · F to restart · Esc to pause.</p>
     <h3>Touch</h3>
     <p>Hold Left or Right to steer. Gas, Brake and Drift can be held together. Tap Camera or Reset on the HUD. Quick restart is in Pause.</p>
-    <h3>Audio</h3>
-    <button id="menu-music" type="button" aria-pressed="true">Menu music · On</button>
+    <button id="toggle-touch" type="button" aria-pressed="true">Touch controls · Shown</button>
     <button id="close-options" type="button">Back</button>
   </section>
 </dialog>
-<script type="module" src="game.js?v=7"></script>
+<script type="module" src="game.js?v=9"></script>
 </body></html>
