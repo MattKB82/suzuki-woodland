@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Run | Suzuki Serious.Fun Experience</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=062">
 </head>
 <body>
 <div id="game-viewport">
@@ -17,7 +17,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.06</span>
+      <span class="version">v.06.2</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -143,5 +143,12 @@
     <button id="close-options" type="button">Back</button>
   </section>
 </dialog>
-<script type="module" src="game.js?v=9"></script>
+<script type="module">
+import('./game.js?v=062').catch(error=>{
+  const note=document.getElementById('error');
+  note.hidden=false;
+  note.textContent='The game could not load. Refresh the page or upload the complete release.';
+  console.error(error);
+});
+</script>
 </body></html>

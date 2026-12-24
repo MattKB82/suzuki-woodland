@@ -288,3 +288,56 @@ button:disabled {opacity:.5;cursor:default}
   #garage .brand-mark {width:66px}
   #garage .garage-art {width:clamp(72px,22cqw,100px);min-width:0}
 }
+
+#track-label {
+  font-size:.69rem;color:var(--mist);letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px
+}
+.track-select {margin-bottom:7px}
+.track-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.track-choices button {padding:4px;min-height:36px;font-size:.73rem;line-height:1.1;text-align:left}
+.track-choices button[aria-pressed=true] {background:#162c49;box-shadow:inset 0 -2px #5b9ff9}
+.outfit {display:flex;gap:5px;margin-bottom:7px}
+.outfit button {flex:1;min-height:36px;font-size:.75rem;text-align:left;box-shadow:inset 3px 0 var(--swatch)}
+.touch-hidden .touch-help {display:none}
+.touch-riding.touch-hidden .hud-stats {margin-inline:0;justify-content:space-between;min-height:0}
+.touch-riding.touch-hidden .hud-stats .drift {display:block}
+
+.touch-riding #touch-pads [data-control] {
+  border-color:#eee9d58a;background:#0b17293e;text-shadow:0 1px 4px #000,0 0 5px #000
+}
+.touch-riding #touch-pads [data-control="gas"] {background:#1559464d}
+.touch-riding #touch-pads [data-control="drift"] {background:#67492449}
+.touch-riding #touch-pads [data-control="brake"] {background:#6b2d3e49}
+.touch-riding #touch-pads [data-held="true"] {background:#ecfff45c;filter:none}
+@container game (min-width:560px) and (orientation:landscape) {
+  .touch-riding #touch-pads {
+    position:absolute;inset:auto var(--hud-gap) var(--hud-gap);pointer-events:none
+  }
+  .touch-riding .steer-buttons {margin-bottom:clamp(38px,13cqh,91px)}
+  .touch-riding #touch-pads .steer-buttons button {
+    width:clamp(64px,13cqw,150px);height:clamp(63px,23cqh,135px)
+  }
+  .touch-riding #touch-pads [data-control="gas"] {
+    width:clamp(86px,17cqw,184px);height:clamp(66px,24cqh,150px)
+  }
+  .touch-riding #touch-pads [data-control="drift"],
+  .touch-riding #touch-pads [data-control="brake"] {
+    width:clamp(60px,12cqw,131px);min-height:clamp(40px,11cqh,72px)
+  }
+  .touch-riding .hud-bottom {position:static}
+}
+@container game (max-height:510px) and (min-width:485px) {
+  #garage-content {align-items:start;gap:clamp(8px,3cqw,32px)}
+  #garage .intro {margin-bottom:4px}
+  .track-choices button {min-height:29px}
+  .outfit button {min-height:31px}
+}
+@container game (min-width:560px) and (orientation:landscape) {
+  .touch-riding:not(.touch-hidden) .hud-stats {
+    position:absolute;bottom:var(--hud-gap);left:55%;margin:0;min-height:0
+  }
+  .touch-riding:not(.touch-hidden) .hud-stats .drift {display:none}
+  .touch-riding .steer-buttons {margin-bottom:clamp(42px,17cqh,125px)}
+  .touch-riding #touch-pads .steer-buttons button {height:clamp(63px,25cqh,156px)}
+  .touch-riding .pedals {gap:clamp(5px,6cqh,35px)}
+}

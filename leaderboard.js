@@ -1,4 +1,8 @@
-import {scoresConfig} from './config.js';
+let configRequest;
+function loadScoresConfig(){
+  configRequest??=import('./config.js').then(module=>module.scoresConfig??{}).catch(()=>({}));
+  return configRequest;
+}
 
 export function riderName(value){
   const name=value.normalize('NFKC').trim().replace(/\s+/g,' ');
@@ -51,8 +55,9 @@ export class Leaderboard {
       ?(submit?'woodland_submit_v2':'woodland_board_v2')
       :(submit?'woodland_course_submit':'woodland_course_board');
     if(!this.woodland) body={...body,p_course:this.course};
-    const {projectUrl,publishableKey}=scoresConfig;
-    if(!['http:','https:'].includes(location.protocol)||!projectUrl||!publishableKey.startsWith('sb_publishable_')){
+    if(!['http:','https:'].includes(location.protocol)) throw Error('Shared leaderboard not configured');
+    const {projectUrl,publishableKey}=await loadScoresConfig();
+    if(!projectUrl||typeof publishableKey!=='string'||!publishableKey.startsWith('sb_publishable_')){
       throw Error('Shared leaderboard not configured');
     }
     const url=new URL(projectUrl);

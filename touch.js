@@ -1,9 +1,11 @@
 export class TouchRide {
   held=new Map();
   active=false;
+  enabled=true;
 
   constructor(panel){
     this.panel=panel;
+    try{this.enabled=localStorage.getItem('woodland-touch-controls')!=='hidden'}catch{}
     this.active=matchMedia('(pointer: coarse)').matches;
     this.show();
     addEventListener('pointerdown',event=>{
@@ -63,8 +65,16 @@ export class TouchRide {
     if(!this.down(button.dataset.control)) delete button.dataset.held;
   }
 
+  toggle(){
+    this.enabled=!this.enabled;
+    this.clear();
+    this.show();
+    try{localStorage.setItem('woodland-touch-controls',this.enabled?'shown':'hidden')}catch{}
+  }
+
   show(){
-    this.panel.hidden=!this.active;
+    this.panel.hidden=!(this.active&&this.enabled);
+    document.body.classList.toggle('touch-hidden',!this.enabled);
     document.body.classList.toggle('touch-riding',this.active);
   }
 

@@ -1,4 +1,4 @@
-import {Mesh,pose,multiply} from './render.js';
+import {Mesh,pose,multiply} from './render.js?v=062';
 
 export const vehicles=[
   {id:'4s',name:'DR-Z4S',note:'Light dual-sport · quick direction changes',paint:0xefca27,rim:0x26292d,colourway:'Champion Yellow',max:37,power:8.6,agility:1.12,road:.93,dirt:1.15,kind:'s'},
@@ -72,7 +72,7 @@ function suspensionLink(renderer,mesh,base,top){
   renderer.draw(mesh,transform);
 }
 
-export function buildVehicle(renderer,v){
+export function buildVehicle(renderer,v,outfit){
   const adv=v.kind==='de';
   const body=new Mesh(), rider=new Mesh(), bars=new Mesh(), paint=v.paint;
   const rearR=.326, frontR=adv?.367:.365, axle=adv?.785:.735;
@@ -158,19 +158,19 @@ export function buildVehicle(renderer,v){
     bars.ellipsoid(side*.321,hy+.173,hz-.09,.064,.031,.025,black,9,5);
     bars.ellipsoid(side*.321,hy+.173,hz-.105,.054,.022,.012,0xa9b9c7,9,5);
   }
-  rider.ellipsoid(0,seatY+.28,-.18,.23,.31,.16,0x263b58);
-  rider.ellipsoid(0,seatY+.12,-.33,.19,.18,.19,0x252b34);
-  rider.ellipsoid(0,seatY+.64,-.04,.145,.153,.17,0xe5e9ec);
+  rider.ellipsoid(0,seatY+.28,-.18,.23,.31,.16,outfit.jacket);
+  rider.ellipsoid(0,seatY+.12,-.33,.19,.18,.19,outfit.trousers);
+  rider.ellipsoid(0,seatY+.64,-.04,.145,.153,.17,outfit.helmet);
   rider.ellipsoid(0,seatY+.635,.074,.133,.075,.074,0x283c56);
-  rider.ellipsoid(0,seatY+.66,-.063,.149,.047,.15,0x285cc3);
+  rider.ellipsoid(0,seatY+.66,-.063,.149,.047,.15,outfit.stripe);
   for(const side of [-1,1]){
     const x=side*(.185);
-    rider.cylinder([side*.12,seatY+.1,-.36],[x,seatY-.14,.16],.113,.084,0x303947,10);
-    rider.cylinder([x,seatY-.14,.16],[x,.51,-.15],.087,.055,0x303947,10);
+    rider.cylinder([side*.12,seatY+.1,-.36],[x,seatY-.14,.16],.113,.084,outfit.trousers,10);
+    rider.cylinder([x,seatY-.14,.16],[x,.51,-.15],.087,.055,outfit.trousers,10);
     rider.ellipsoid(x,.51,-.105,.066,.075,.125,black);
     const elbow=[side*.27,seatY+.26,-.03], hand=[side*.33,hy+.035,axle+hz-.075];
-    rider.cylinder([side*.16,seatY+.43,-.13],elbow,.09,.072,0x344e70,10);
-    rider.cylinder(elbow,hand,.073,.045,0x344e70,10);
+    rider.cylinder([side*.16,seatY+.43,-.13],elbow,.09,.072,outfit.sleeves,10);
+    rider.cylinder(elbow,hand,.073,.045,outfit.sleeves,10);
     rider.ellipsoid(...hand,.056,.05,.054,black);
   }
   const whole=renderer.upload(body), person=renderer.upload(rider), steering=renderer.upload(bars);

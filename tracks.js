@@ -1,4 +1,4 @@
-import {Mesh, mix, clamp} from './render.js';
+import {Mesh, mix, clamp} from './render.js?v=062';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
 function woodlandTakeoff(ax,az,bx,bz){
@@ -21,6 +21,10 @@ function woodlandHeight(x,z){
 }
 export const tracks = [
   {id:'forest',name:'Woodland Run',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:woodlandHeight,takeoff:woodlandTakeoff},
+  {id:'highland',name:'Highland Circuit',surface:'Tarmac',note:'Near-flat supermoto tarmac with fast sweepers and a tight hairpin.',width:10,grip:1,road:0x424850,ground:0x647849,sky:0xa9c7da,seed:9,shape:[[0,-100],[-58,-95],[-98,-54],[-104,18],[-65,68],[-8,92],[74,83],[106,43],[91,14],[52,12],[24,-24],[50,-74]],height:(x,z)=>.29*Math.sin(x/42)+.19*Math.cos(z/36)},
+  {id:'quarry',name:'The Quarry',surface:'Dirt',note:'Rock-cut switchbacks, steep climbs and sharp crests.',width:10,grip:.69,road:0xaa7450,ground:0x86694d,sky:0xd8beb0,seed:64,shape:[[0,-104],[-58,-84],[-102,-37],[-81,2],[-104,49],[-58,87],[-2,80],[35,33],[4,8],[18,-19],[66,-4],[101,-39],[84,-86]],height:(x,z)=>7*Math.sin(x/31)+5*Math.cos(z/28)+2.8*Math.sin((x+z)/15)},
+  {id:'mud',name:'Mud Valley',surface:'Mud',note:'Deep ruts and slippery turns on a lowland loop.',width:9,grip:.54,road:0x584237,ground:0x596540,sky:0xaebbb1,seed:47,shape:[[0,-79],[-51,-77],[-69,-36],[-91,-7],[-65,39],[-16,32],[5,70],[52,79],[81,46],[65,12],[82,-22],[39,-38],[36,-74]],height:(x,z)=>2*Math.sin(x/26)+2.6*Math.cos(z/25)+1.3*Math.sin((x-z)/16)},
+  {id:'cones',name:'Cone Challenge Beta',surface:'Tarmac',note:'Follow the marked gates through a flat 20-cone slalom.',width:11,grip:1,road:0x414650,ground:0x555a60,sky:0xabc4d5,seed:32,shape:[[0,-34],[-37,-32],[-54,-16],[-52,17],[-34,35],[0,36],[35,35],[53,15],[52,-17],[33,-34]],height:()=>0},
 ];
 
 function spline(a,b,c,d,t) {
@@ -55,7 +59,14 @@ export function makeTrack(track) {
     const a=points[i], b=points[(i+1)%samples];
     a.s=length; length+=Math.hypot(a.x-b.x,a.z-b.z);
   }
-  const gates=Array.from({length:8},(_,k)=>points.find(p=>p.s>=length*k/8));
+  const cones=track.id==='cones';
+  const count=cones?21:8;
+  const centers=Array.from({length:count},(_,k)=>points.find(p=>p.s>=length*k/count));
+  const gates=cones?centers.map((p,i)=>{
+    if(i===0) return p;
+    const side=i%2?1:-1;
+    return {...p,x:p.x+p.dz*side*1.5,z:p.z-p.dx*side*1.5,width:3.65,base:p};
+  }):centers;
   const mesh=new Mesh(), obstacles=[], spectators=[];
   const y=track.height;
   for(let x=-360;x<360;x+=4) for(let z=-360;z<360;z+=4) {
@@ -65,7 +76,7 @@ export function makeTrack(track) {
       mesh.quad([a,y(a,b),b],[a,y(a,b+step),b+step],[a+step,y(a+step,b+step),b+step],[a+step,y(a+step,b),b],track.ground,shade);
     }
   }
-  for(let i=0;i<22;i++){
+  for(let i=0;i<(cones?0:22);i++){
     const bearing=i*Math.PI/11;
     const distance=400+rand()*95, radius=80+rand()*94;
     const summit=28+rand()*83, phase=rand()*Math.PI*2;
@@ -96,18 +107,20 @@ export function makeTrack(track) {
     for(const sign of [-1,1]) {
       const edgeOffset=half*sign;
       strip(a,b,edgeOffset+sign*.06,edgeOffset+sign*.65,.128,0x786d50,.89+rand()*.19);
-      strip(a,b,sign*1.29-.40,sign*1.29+.40,.165,0x806a54,.85+rand()*.25);
+      const shade=.85+rand()*.25;
+      if(track.surface==='Tarmac') strip(a,b,edgeOffset-sign*.36,edgeOffset-sign*.23,.165,0xe3e3d7);
+      else strip(a,b,sign*1.29-.40,sign*1.29+.40,.165,0x806a54,shade);
     }
     if(i===0||i===samples-1){
       const center=i===0?{...a,x:mix(a.x,b.x,.25),z:mix(a.z,b.z,.25)}:{...b,x:mix(a.x,b.x,.75),z:mix(a.z,b.z,.75)};
       for(let k=0;k<18;k++) strip(i===0?a:center,i===0?center:b,mix(-half,half,k/18),mix(-half,half,(k+1)/18),.24,(k+i)%2===0?0xf0f3f4:0x20232a);
     }
   }
-  for(let i=0;i<3950;i++){
+  for(let i=0;i<(cones?0:3950);i++){
     const x=(rand()-.5)*650,z=(rand()-.5)*650, dist=nearest(points,x,z).distance;
     if(dist<half+2 || (dist>92&&rand()<.69)) continue;
     const base=y(x,z);
-    if(rand()<.19){
+    if(rand()<(track.id==='quarry'?.85:track.id==='highland'?.55:.19)){
       const rawSize=.25+rand()**3*3.3;
       const size=Math.min(rawSize,dist-half-1);
       obstacles.push({x,z,radius:size*.88});
@@ -131,6 +144,13 @@ export function makeTrack(track) {
   }
   for(let i=0;i<gates.length;i++){
     const p=gates[i], yaw=Math.atan2(p.dx,p.dz);
+    if(cones&&i>0){
+      const ahead={...p,x:p.x+p.dx*.35,z:p.z+p.dz*.35};
+      strip(p,ahead,-p.width/2,p.width/2,.23,0x69adfb);
+      const arrow=(side,forward)=>edge({...p,x:p.x+p.dx*forward,z:p.z+p.dz*forward},side,.231);
+      mesh.tri(arrow(-.55,-2.5),arrow(.55,-2.5),arrow(0,-1.35),0xffdd59);
+      continue;
+    }
     if(i>0){
       const ahead={...p,x:p.x+p.dx*.22,z:p.z+p.dz*.22};
       for(let j=0;j<7;j++){
@@ -145,12 +165,22 @@ export function makeTrack(track) {
     }
     if(i===0) mesh.box(p.x,y(p.x,p.z)+4.06,p.z,track.width+1.56,.57,.3,0x1f62cc,yaw);
   }
-  for(const offset of [-half-.55,half+.55]){
+  for(const offset of track.id==='forest'?[-half-.55,half+.55]:[]){
     const p=points[10], [x,h,z]=edge(p,offset,0), yaw=Math.atan2(p.dx,p.dz);
     mesh.box(x,h+.58,z,.08,1.16,.08,0x544a26,yaw);
     mesh.box(x,h+1.05,z,.56,.37,.09,0xe9aa39,yaw);
   }
-  dressWoodland(mesh,points,gates,obstacles,spectators,edge,rand,half,y);
+  if(track.id==='forest') dressWoodland(mesh,points,gates,obstacles,edge,rand,half,y);
+  const watchGates=cones?gates.filter((_,i)=>i===0||i%4===0):gates;
+  for(const [i,p] of watchGates.entries()){
+    const side=i%2?-1:1;
+    for(const [j,along,back] of [[0,-2.2,4.2],[1,-.9,4],[2,.6,4.35],[3,2.05,4.05],[4,.15,5.65]]){
+      const [x,,z]=edge(p,side*(half+back),0);
+      const px=x+p.dx*along, pz=z+p.dz*along;
+      if(obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.radius+.32)) continue;
+      spectators.push({x:px,z:pz,dx:p.dz*side,dz:-p.dx*side,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+j*.7});
+    }
+  }
   return {mesh,points,gates,length,obstacles,spectators};
 }
 
@@ -171,15 +201,10 @@ function signText(mesh,text,x,y,z,yaw,pixel){
     }
   }
 }
-function dressWoodland(mesh,points,gates,obstacles,spectators,edge,rand,half,height){
+function dressWoodland(mesh,points,gates,obstacles,edge,rand,half,height){
   const start=gates[0], yaw=Math.atan2(start.dx,start.dz);
   signText(mesh,'WOODLAND',start.x-start.dx*.164,height(start.x,start.z)+4.06,start.z-start.dz*.164,yaw,.088);
   for(const [i,p] of gates.entries()){
-    const side=i%2?-1:1;
-    for(const [j,offset] of (i?[[0,5.2]]:[[0,5.2],[1,7.2],[2,8.1]])){
-      const [x,,z]=edge(p,side*(half+offset),0);
-      spectators.push({x,z,dx:p.dz*side,dz:-p.dx*side,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+j*.7});
-    }
     if(!i) continue;
     const [x,h,z]=edge(p,half+.65,0);
     const gateYaw=Math.atan2(p.dx,p.dz);

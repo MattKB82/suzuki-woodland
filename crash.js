@@ -1,4 +1,4 @@
-import {Mesh,pose} from './render.js';
+import {Mesh,pose} from './render.js?v=062';
 
 export const CRASH_SECONDS=1.45;
 const links=[
@@ -9,19 +9,19 @@ const links=[
   [3,9,null],[6,12,null],[3,12,null],[6,9,null],[0,2,null],
 ];
 
-export function buildCrashRider(renderer){
+export function buildCrashRider(renderer,outfit){
   const pieces={};
   for(const [name,radius,top,colour] of [
-    ['jacket',.174,.195,0x263e5b],['neck',.095,.105,0x263e5b],
-    ['belt',.124,.108,0x303844],['leg',.096,.074,0x303844],['boot',.072,.056,0x252a31],
-    ['sleeve',.086,.064,0x314d71],['glove',.066,.047,0x252a31],
+    ['jacket',.174,.195,outfit.jacket],['neck',.095,.105,outfit.jacket],
+    ['belt',.124,.108,outfit.trousers],['leg',.096,.074,outfit.trousers],['boot',.072,.056,0x252a31],
+    ['sleeve',.086,.064,outfit.sleeves],['glove',.066,.047,0x252a31],
   ]){
     const mesh=new Mesh();
     mesh.cylinder([0,0,0],[0,1,0],radius,top,colour,8);
     pieces[name]=renderer.upload(mesh);
   }
   const helmet=new Mesh();
-  helmet.ellipsoid(0,0,0,.145,.153,.17,0xe5e9ec,10,6);
+  helmet.ellipsoid(0,0,0,.145,.153,.17,outfit.helmet,10,6);
   helmet.ellipsoid(0,-.005,.115,.130,.068,.066,0x283c56,10,5);
   pieces.helmet=renderer.upload(helmet);
   return pieces;

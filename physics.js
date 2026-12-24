@@ -1,5 +1,5 @@
-import {clamp, mix} from './render.js';
-import {nearest} from './tracks.js?v=7';
+import {clamp, mix} from './render.js?v=062';
+import {nearest} from './tracks.js?v=062';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
@@ -16,7 +16,7 @@ export function recoveryPoint(circuit,timer,rider){
   const {points,gates}=circuit;
   if(!timer) return nearest(points,rider.x,rider.z).near;
   const cleared=timer.start===null?0:(timer.expected||gates.length)-1;
-  const index=points.indexOf(gates[cleared]);
+  const index=points.indexOf(gates[cleared].base??gates[cleared]);
   const direction=timer.start===null?-1:1;
   const step=timer.start===null?3:2;
   return points[(index+direction*step+points.length)%points.length];
@@ -99,7 +99,7 @@ export function stepRide(s,control,v,track,circuit,dt){
   const off=position.distance>track.width/2;
   const fromX=s.x,fromZ=s.z;
   const floating=s.airborne;
-  const grip=off?.31:track.grip*(track.id==='highland'?v.road:v.dirt);
+  const grip=off?.31:track.grip*(track.surface==='Tarmac'?v.road:v.dirt);
   const top=v.max*(off?.29:(.72+.28*Math.min(1,grip)));
   const ratio=Math.max(0,s.speed)/top;
   const throttle=control.throttle>.06?control.throttle:0;
@@ -163,7 +163,8 @@ function gateCrossing(gate,width,a,b){
 }
 
 export class LapTimer {
-  constructor(gates,width) {
+  constructor(gates,width,resetOnMiss=false) {
+    this.resetOnMiss=resetOnMiss;
     this.gates=gates;
     this.width=width;
     this.expected=0;
@@ -186,12 +187,16 @@ export class LapTimer {
     this.elapsed+=dt;
     const crossings=this.gates.flatMap((g,index)=>{
       if(this.start===null&&index!==0) return [];
-      const f=gateCrossing(g,this.width,a,b);
+      const f=gateCrossing(g,g.width??this.width,a,b);
       return f===null?[]:[{index,f}];
     }).sort((a,b)=>a.f-b.f);
     let event=null;
     for(const {index,f} of crossings){
       const at=this.elapsed-dt*(1-f);
+      if(this.resetOnMiss&&this.start!==null&&index!==this.expected){
+        if(index===0||this.expected!==0&&index>this.expected) return {type:'recovery'};
+        continue;
+      }
       if(index===0){
         if(this.start===null) event={type:'start'};
         else {

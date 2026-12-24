@@ -1,4 +1,4 @@
-import {Mesh,pose} from './render.js';
+import {Mesh,pose} from './render.js?v=062';
 
 export function buildSpectators(renderer){
   const mesh=new Mesh();

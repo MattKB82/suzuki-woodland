@@ -1,33 +1,14 @@
 // Generic browser audio. All engines and effects are synthesised in real time.
+const surfaceProfile={
+  Gravel:[530,13,210,1,.54],
+  Tarmac:[880,22,480,.57,1.4],
+  Dirt:[340,17,280,1.2,.36],
+  Mud:[190,7,95,1.08,.88],
+};
 export class RideSound {
   context = null;
   muted = false;
   nextImpact = 0;
-  music = true;
-  musicStep = 0;
-  nextNote = null;
-
-  constructor(){
-    try{this.music=localStorage.getItem('woodland-menu-music')!=='off'}catch{}
-  }
-  toggleMusic(){
-    this.music=!this.music;
-    try{localStorage.setItem('woodland-menu-music',this.music?'on':'off')}catch{}
-  }
-  menuMusic(now){
-    const melody=[329.63,392,440,392,293.66,349.23,440,349.23,261.63,329.63,392,329.63,293.66,349.23,440,493.88];
-    const bass=[110,98,130.81,146.83];
-    if(this.nextNote!==null&&now<this.nextNote) return;
-    const step=this.musicStep++%melody.length;
-    this.tone(melody[step],melody[step],.29,step%2===0?.105:.069,'triangle',now,this.musicBus);
-    if(step%4===0){
-      const root=bass[step/4];
-      this.tone(root,root,.79,.14,'triangle',now,this.musicBus);
-      this.tone(root*2,root*2,.66,.053,'sine',now+.045,this.musicBus);
-    }
-    this.nextNote=now+.235;
-  }
-
   async unlock() {
     if(this.muted) return;
     if(!this.context){
@@ -45,9 +26,6 @@ export class RideSound {
     const master=ctx.createGain();
     master.gain.value=0;
     master.connect(ctx.destination);
-    const musicBus=ctx.createGain();
-    musicBus.gain.value=0;
-    musicBus.connect(master);
     const filter=ctx.createBiquadFilter();
     filter.type='lowpass';
     filter.frequency.value=220;
@@ -86,24 +64,19 @@ export class RideSound {
     texture.connect(tyre).connect(road).connect(master);
     texture.start();
 
-    Object.assign(this,{context:ctx,master,musicBus,engineLevel,engine,harmonic,filter,tyre,road});
+    Object.assign(this,{context:ctx,master,engineLevel,engine,harmonic,filter,tyre,road});
   }
 
-  frame(active,rider,vehicle,throttle=0,offTrack=false,inMenu=false){
+  frame(active,rider,vehicle,throttle=0,offTrack=false,surface='Gravel'){
     if(!this.context) return;
     const now=this.context.currentTime;
     const set=(param,value,lag=.07)=>param.setTargetAtTime(value,now,lag);
-    const playMusic=inMenu&&this.music&&!this.muted&&this.context.state==='running';
-    set(this.master.gain,(!this.muted&&(active||playMusic))?.83:0,.035);
-    set(this.musicBus.gain,playMusic?1:0,.045);
+    set(this.master.gain,(!this.muted&&active)?.83:0,.035);
     if(!active){
       set(this.engineLevel.gain,0);
       set(this.road.gain,0);
-      if(playMusic) this.menuMusic(now);
-      else this.nextNote=null;
       return;
     }
-    this.nextNote=null;
 
     const speed=Math.abs(rider.speed);
     const drive=speed/vehicle.max*5.74;
@@ -118,8 +91,11 @@ export class RideSound {
     const corner=(!rider.airborne&&!offTrack&&speed>4)?Math.abs(rider.steer):0;
     const drifting=rider.slide&&!rider.airborne&&!offTrack;
     const scrub=drifting?.017+corner*.006:0;
-    set(this.tyre.frequency,offTrack?380:530+speed*13+corner*210+(drifting?115:0));
-    set(this.road.gain,rider.airborne?0:Math.min(.14,speed*(offTrack?.0030:.0026)+corner*.037+scrub));
+    // Rebalance the existing tyre signal to match each running surface.
+    const [base,rate,edge,level,resonance]=surfaceProfile[surface]??surfaceProfile.Gravel;
+    set(this.tyre.Q,resonance);
+    set(this.tyre.frequency,offTrack?380:base+speed*rate+corner*edge+(drifting?115:0));
+    set(this.road.gain,rider.airborne?0:Math.min(.14,(speed*(offTrack?.0030:.0026)+corner*.037+scrub)*level));
   }
 
   cue(type,strength=1) {
