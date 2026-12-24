@@ -1,5 +1,6 @@
 export class TouchRide {
   held=new Map();
+  contacts=new Map();
   active=false;
   enabled=true;
 
@@ -22,8 +23,9 @@ export class TouchRide {
         button.setPointerCapture(event.pointerId);
         this.press(event.pointerId,button);
       });
+      button.addEventListener('pointermove',event=>this.move(event.pointerId,event.clientX,event.clientY));
       for(const type of ['pointerup','pointercancel','lostpointercapture']){
-        button.addEventListener(type,event=>this.release(event.pointerId));
+        button.addEventListener(type,event=>this.end(event.pointerId));
       }
       if(nativeTouch){
         button.addEventListener('touchstart',event=>{
@@ -32,10 +34,14 @@ export class TouchRide {
           if(event.cancelable) event.preventDefault();
           for(const finger of Array.from(event.changedTouches)) this.press('touch:'+finger.identifier,button);
         },{passive:false});
+        button.addEventListener('touchmove',event=>{
+          if(event.cancelable) event.preventDefault();
+          for(const finger of Array.from(event.changedTouches)) this.move('touch:'+finger.identifier,finger.clientX,finger.clientY);
+        },{passive:false});
         for(const type of ['touchend','touchcancel']){
           button.addEventListener(type,event=>{
             if(event.cancelable) event.preventDefault();
-            for(const finger of Array.from(event.changedTouches)) this.release('touch:'+finger.identifier);
+            for(const finger of Array.from(event.changedTouches)) this.end('touch:'+finger.identifier);
           },{passive:false});
         }
       }
@@ -43,6 +49,24 @@ export class TouchRide {
   }
 
   press(pointer,button){
+    this.contacts.set(pointer,button);
+    this.hold(pointer,button);
+  }
+
+  move(pointer,x,y){
+    const button=this.contacts.get(pointer);
+    if(!button) return;
+    const rect=button.getBoundingClientRect();
+    if(x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom) this.hold(pointer,button);
+    else this.release(pointer);
+  }
+
+  end(pointer){
+    this.contacts.delete(pointer);
+    this.release(pointer);
+  }
+
+  hold(pointer,button){
     if(this.held.has(pointer)) return;
     this.held.set(pointer,button);
     button.dataset.held='true';
@@ -79,8 +103,8 @@ export class TouchRide {
   }
 
   clear(){
-    for(const [pointer,button] of this.held){
-      this.release(pointer);
+    for(const [pointer,button] of this.contacts){
+      this.end(pointer);
       if(typeof pointer==='number'&&button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
     }
   }

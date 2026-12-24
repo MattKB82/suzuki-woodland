@@ -1,4 +1,4 @@
-import {Mesh, mix, clamp} from './render.js?v=062';
+import {Mesh, mix, clamp} from './render.js?v=070';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
 function woodlandTakeoff(ax,az,bx,bz){
@@ -21,10 +21,10 @@ function woodlandHeight(x,z){
 }
 export const tracks = [
   {id:'forest',name:'Woodland Run',surface:'Gravel',note:'Link the gravel bends through the pines.',width:9,grip:.76,road:0x9a8066,ground:0x4e603a,sky:0x98b7c2,seed:21,shape:[[0,-94],[-55,-88],[-95,-50],[-78,-13],[-99,29],[-51,86],[-19,62],[29,68],[72,43],[93,-7],[63,-34],[75,-79]],height:woodlandHeight,takeoff:woodlandTakeoff},
-  {id:'highland',name:'Highland Circuit',surface:'Tarmac',note:'Near-flat supermoto tarmac with fast sweepers and a tight hairpin.',width:10,grip:1,road:0x424850,ground:0x647849,sky:0xa9c7da,seed:9,shape:[[0,-100],[-58,-95],[-98,-54],[-104,18],[-65,68],[-8,92],[74,83],[106,43],[91,14],[52,12],[24,-24],[50,-74]],height:(x,z)=>.29*Math.sin(x/42)+.19*Math.cos(z/36)},
-  {id:'quarry',name:'The Quarry',surface:'Dirt',note:'Rock-cut switchbacks, steep climbs and sharp crests.',width:10,grip:.69,road:0xaa7450,ground:0x86694d,sky:0xd8beb0,seed:64,shape:[[0,-104],[-58,-84],[-102,-37],[-81,2],[-104,49],[-58,87],[-2,80],[35,33],[4,8],[18,-19],[66,-4],[101,-39],[84,-86]],height:(x,z)=>7*Math.sin(x/31)+5*Math.cos(z/28)+2.8*Math.sin((x+z)/15)},
+  {id:'highland',name:'Highland Circuit',scoreId:'highland-v2',surface:'Tarmac',note:'Supermoto tarmac with chicanes, a tight hairpin and one short rise.',width:10,grip:1,road:0x424850,ground:0x647849,sky:0xa9c7da,seed:9,shape:[[0,-100],[-44,-98],[-68,-81],[-60,-60],[-87,-43],[-105,-12],[-83,12],[-105,38],[-87,65],[-45,87],[3,85],[41,62],[80,68],[105,49],[100,32],[81,29],[51,38],[27,15],[46,-10],[30,-37],[55,-64],[39,-91]],height:(x,z)=>.21*Math.sin(x/42)+2.15*smoothRise(Math.hypot(x+81,z-44)/43)},
+  {id:'quarry',name:'The Quarry',scoreId:'quarry-v2',surface:'Dirt',note:'Rock-cut switchbacks, steep climbs and three jump crests.',width:10,grip:.69,road:0xaa7450,ground:0x86694d,sky:0xd8beb0,seed:64,shape:[[0,-104],[-58,-84],[-102,-37],[-81,2],[-104,49],[-58,87],[-2,80],[35,33],[4,8],[18,-19],[66,-4],[101,-39],[84,-86]],height:quarryHeight,takeoff:quarryTakeoff,launchBoost:.15},
   {id:'mud',name:'Mud Valley',surface:'Mud',note:'Deep ruts and slippery turns on a lowland loop.',width:9,grip:.54,road:0x584237,ground:0x596540,sky:0xaebbb1,seed:47,shape:[[0,-79],[-51,-77],[-69,-36],[-91,-7],[-65,39],[-16,32],[5,70],[52,79],[81,46],[65,12],[82,-22],[39,-38],[36,-74]],height:(x,z)=>2*Math.sin(x/26)+2.6*Math.cos(z/25)+1.3*Math.sin((x-z)/16)},
-  {id:'cones',name:'Cone Challenge Beta',surface:'Tarmac',note:'Follow the marked gates through a flat 20-cone slalom.',width:11,grip:1,road:0x414650,ground:0x555a60,sky:0xabc4d5,seed:32,shape:[[0,-34],[-37,-32],[-54,-16],[-52,17],[-34,35],[0,36],[35,35],[53,15],[52,-17],[33,-34]],height:()=>0},
+  {id:'cones',name:'Cone Challenge Beta',scoreId:'cones-v2',surface:'Tarmac',note:'Follow the 20 paired cone gates through a flat tarmac slalom.',width:11,grip:1,road:0x414650,ground:0x555a60,sky:0xabc4d5,seed:32,shape:[[0,-34],[-37,-32],[-54,-16],[-52,17],[-34,35],[0,36],[35,35],[53,15],[52,-17],[33,-34]],height:()=>0},
 ];
 
 function spline(a,b,c,d,t) {
@@ -33,6 +33,34 @@ function spline(a,b,c,d,t) {
 function point(t,shape) {
   const n=shape.length, i=Math.floor(t), k=t-i;
   return [0,1].map(axis=>spline(...[-1,0,1,2].map(j=>shape[(i+j+n)%n][axis]),k));
+}
+function smoothRise(distance){
+  return Math.max(0,1-distance*distance)**2;
+}
+const quarryTrack=tracks.find(track=>track.id==='quarry');
+const quarryJumps=[.44,4.58,9.56].map(t=>{
+  const [x,z]=point(t,quarryTrack.shape), [nextX,nextZ]=point(t+.006,quarryTrack.shape);
+  const magnitude=Math.hypot(nextX-x,nextZ-z);
+  return {x,z,dx:(nextX-x)/magnitude,dz:(nextZ-z)/magnitude};
+});
+function quarryHeight(x,z){
+  let height=7*Math.sin(x/31)+5*Math.cos(z/28)+2.8*Math.sin((x+z)/15);
+  for(const jump of quarryJumps){
+    const dx=x-jump.x, dz=z-jump.z;
+    const along=dx*jump.dx+dz*jump.dz, across=Math.abs(dx*jump.dz-dz*jump.dx);
+    if(along< -9||along>8||across>8) continue;
+    const ramp=along<0?(along+9)/9:1-along/8;
+    height+=1.55*Math.sin(ramp*Math.PI/2)**2*(1-clamp((across-4.9)/3.1,0,1));
+  }
+  return height;
+}
+function quarryTakeoff(ax,az,bx,bz){
+  return quarryJumps.some(({x,z,dx,dz})=>{
+    const from=(ax-x)*dx+(az-z)*dz, to=(bx-x)*dx+(bz-z)*dz;
+    if(from>=0||to<0) return false;
+    const t=-from/(to-from);
+    return Math.abs((mix(ax,bx,t)-x)*dz-(mix(az,bz,t)-z)*dx)<=4.7;
+  });
 }
 export function nearest(points,x,z) {
   let index=0, distance=Infinity;
@@ -71,12 +99,14 @@ export function makeTrack(track) {
   const y=track.height;
   for(let x=-360;x<360;x+=4) for(let z=-360;z<360;z+=4) {
     const shade=.95+rand()*.04+.11*Math.sin(x/15)*Math.cos(z/18);
-    const step=x>=-48&&x<=-24&&z>=-104&&z<=-84?1:4;
+    const nearJump=track.id==='quarry'&&quarryJumps.some(jump=>Math.hypot(x-jump.x,z-jump.z)<17);
+    const step=nearJump||x>=-48&&x<=-24&&z>=-104&&z<=-84?1:4;
+    const ground=cones&&(Math.abs(x)>76||Math.abs(z)>60)?0x566d44:track.ground;
     for(let a=x;a<x+4;a+=step) for(let b=z;b<z+4;b+=step){
-      mesh.quad([a,y(a,b),b],[a,y(a,b+step),b+step],[a+step,y(a+step,b+step),b+step],[a+step,y(a+step,b),b],track.ground,shade);
+      mesh.quad([a,y(a,b),b],[a,y(a,b+step),b+step],[a+step,y(a+step,b+step),b+step],[a+step,y(a+step,b),b],ground,shade);
     }
   }
-  for(let i=0;i<(cones?0:22);i++){
+  for(let i=0;i<22;i++){
     const bearing=i*Math.PI/11;
     const distance=400+rand()*95, radius=80+rand()*94;
     const summit=28+rand()*83, phase=rand()*Math.PI*2;
@@ -107,9 +137,9 @@ export function makeTrack(track) {
     for(const sign of [-1,1]) {
       const edgeOffset=half*sign;
       strip(a,b,edgeOffset+sign*.06,edgeOffset+sign*.65,.128,0x786d50,.89+rand()*.19);
-      const shade=.85+rand()*.25;
+      rand(); // Preserve the original layout and obstacle random sequence.
       if(track.surface==='Tarmac') strip(a,b,edgeOffset-sign*.36,edgeOffset-sign*.23,.165,0xe3e3d7);
-      else strip(a,b,sign*1.29-.40,sign*1.29+.40,.165,0x806a54,shade);
+
     }
     if(i===0||i===samples-1){
       const center=i===0?{...a,x:mix(a.x,b.x,.25),z:mix(a.z,b.z,.25)}:{...b,x:mix(a.x,b.x,.75),z:mix(a.z,b.z,.75)};
@@ -171,14 +201,35 @@ export function makeTrack(track) {
     mesh.box(x,h+1.05,z,.56,.37,.09,0xe9aa39,yaw);
   }
   if(track.id==='forest') dressWoodland(mesh,points,gates,obstacles,edge,rand,half,y);
-  const watchGates=cones?gates.filter((_,i)=>i===0||i%4===0):gates;
-  for(const [i,p] of watchGates.entries()){
-    const side=i%2?-1:1;
-    for(const [j,along,back] of [[0,-2.2,4.2],[1,-.9,4],[2,.6,4.35],[3,2.05,4.05],[4,.15,5.65]]){
-      const [x,,z]=edge(p,side*(half+back),0);
-      const px=x+p.dx*along, pz=z+p.dz*along;
-      if(obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.radius+.32)) continue;
-      spectators.push({x:px,z:pz,dx:p.dz*side,dz:-p.dx*side,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+j*.7});
+  if(cones){
+    for(let i=0;i<100;i++){
+      const x=(rand()-.5)*350,z=(rand()-.5)*290;
+      if(Math.abs(x)<81&&Math.abs(z)<66) continue;
+      const size=3.7+rand()*6;
+      mesh.cylinder([x,0,z],[x,size*.76,z],size*.05,size*.022,0x544a3c,6);
+      mesh.ellipsoid(x,size*.73,z,size*.23,size*.36,size*.22,0x536f48,7,4);
+    }
+    for(const side of [-1,1]){
+      for(let row=0;row<3;row++){
+        mesh.box(0,.25+row*.36,side*(54+row*.95),20,.49+row*.72,.97,0x7b8590);
+        mesh.box(0,.53+row*.72,side*(54+row*.95),20,.12,.8,row%2?0xc0c9ce:0x375f7d);
+      }
+      mesh.box(12,1.35,side*59,5.4,2.7,4.2,0x607386);
+      mesh.box(12,2.82,side*59,5.75,.25,4.55,0xd9e1e4);
+    }
+  }
+  for(const [i,p] of gates.entries()){
+    for(const side of [-1,1]){
+      let count=0;
+      for(const [along,back] of [[-1.6,2.8],[0,3],[1.6,2.65],[-1.5,4.3],[1.2,4.7],[0,5.55],[2.5,5.4],[-3.25,3.65],[3.45,3.7],[-2.8,6.2],[2.6,6.9],[0,7.1],[-.75,2.05],[.75,2.1]]){
+        const [x,,z]=edge(p,side*(half+back),0);
+        const px=x+p.dx*along, pz=z+p.dz*along;
+        if(obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.radius+.34)) continue;
+        if(nearest(points,px,pz).distance<half+1.75) continue;
+        if(spectators.some(person=>Math.hypot(px-person.x,pz-person.z)<.74)) continue;
+        spectators.push({x:px,z:pz,dx:p.dz*side,dz:-p.dx*side,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+count*.7,outfit:(i*3+count+(side>0?2:0))%6});
+        if(++count===3) break;
+      }
     }
   }
   return {mesh,points,gates,length,obstacles,spectators};

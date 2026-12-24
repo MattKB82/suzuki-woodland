@@ -1,16 +1,17 @@
-import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=062';
-import {fitViewport} from './viewport.js?v=062';
-import {tracks,makeTrack} from './tracks.js?v=062';
-import {vehicles,buildVehicle} from './vehicles.js?v=062';
-import {RideSound} from './sound.js?v=062';
-import {Leaderboard,riderName} from './leaderboard.js?v=062';
-import {TouchRide,protectRideSurface} from './touch.js?v=062';
-import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=062';
-import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js?v=062';
-import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=062';
-import {makeSuspension,stepSuspension} from './suspension.js?v=062';
-import {makeCones,stepCones,buildConeMarkers,drawCones,CONE_PENALTY} from './cones.js?v=062';
-import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=062';
+import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=070';
+import {fitViewport} from './viewport.js?v=070';
+import {tracks,makeTrack} from './tracks.js?v=070';
+import {vehicles,buildVehicle} from './vehicles.js?v=070';
+import {RideSound} from './sound.js?v=070';
+import {Leaderboard,riderName} from './leaderboard.js?v=070';
+import {TouchRide,protectRideSurface} from './touch.js?v=070';
+import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=070';
+import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js?v=070';
+import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=070';
+import {makeSuspension,stepSuspension} from './suspension.js?v=070';
+import {makeCones,stepCones,buildConeMarkers,drawCones,CONE_PENALTY} from './cones.js?v=070';
+import {buildClouds} from './sky.js?v=070';
+import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=070';
 
 const el=id=>document.getElementById(id);
 fitViewport(document.documentElement);
@@ -28,12 +29,14 @@ const vehicleButtons=vehicles.map((vehicle,i)=>{
 const sound=new RideSound();
 const controller=new RaceController();
 const limits=new TrackLimits();
-const boards=tracks.map(course=>new Leaderboard(course.id));
+const boards=tracks.map(course=>new Leaderboard(course.scoreId??course.id));
+const previousBoards=tracks.map(course=>course.scoreId?new Leaderboard(course.id):null);
+const currentBoard=()=>showPrevious?previousBoards[boardTrack]:boards[boardTrack];
 const touch=new TouchRide(el('touch-pads'));
 const nameField=el('rider-name');
 const boardDialog=el('leaderboard');
 const boardStatus=el('board-status');
-let boardBike=0, boardTrack=0, riderDisplay='', sessionBest=null;
+let boardBike=0, boardTrack=0, showPrevious=false, riderDisplay='', sessionBest=null;
 let stoppedFor=0, recoveryArmed=false, peopleMesh, crashMesh, crash=null;
 let suspension=makeSuspension();
 try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
@@ -42,7 +45,7 @@ const time=t=>Number.isFinite(t)&&t>=0?(() => {
   return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 })():'—';
 
-let renderer,circuit,trackMesh,vehicleMesh,shadow,rider,timer;
+let renderer,circuit,trackMesh,cloudMesh,vehicleMesh,shadow,rider,timer;
 let trackIndex=0, vehicleIndex=0, screen='garage', firstPerson=false;
 protectRideSurface(el('game-viewport'),()=>screen==='riding');
 let noticeUntil=0, cameraYaw=0, eye, off=false;
@@ -176,6 +179,7 @@ const boardTrackButtons=tracks.map((course,index)=>{
   button.textContent=course.name;
   button.onclick=()=>{
     boardTrack=index;
+    showPrevious=false;
     renderBoard();
     refreshScores();
   };
@@ -191,10 +195,14 @@ const boardButtons=vehicles.map((bike,index)=>{
   return button;
 });
 function renderBoard(){
-  const board=boards[boardTrack], bike=vehicles[boardBike];
+  const board=currentBoard(), bike=vehicles[boardBike];
+  el('board-previous').hidden=!previousBoards[boardTrack];
+  el('board-previous').textContent=showPrevious?'View current layout':'View previous layout';
+  el('board-previous').setAttribute('aria-pressed',String(showPrevious));
   boardTrackButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===boardTrack)));
   boardButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===boardBike)));
   boardStatus.textContent=board.shared===null?'Shared scores unavailable · device scores shown':'Shared leaderboard · fastest lap per rider';
+  if(showPrevious) boardStatus.textContent='Previous layout · '+boardStatus.textContent;
   el('board-personal').textContent='Your best · '+displayMs(board.personal(riderName(nameField.value),bike.id));
   const body=el('board-rows');
   body.replaceChildren();
@@ -219,7 +227,7 @@ function renderBoard(){
 async function refreshScores(){
   const name=riderName(nameField.value);
   const selected=new Set([boards[trackIndex]]);
-  if(boardDialog.open) selected.add(boards[boardTrack]);
+  if(boardDialog.open) selected.add(currentBoard());
   await Promise.all([...selected].map(board=>board.refresh(name)));
   updateGarageScores();
   if(boardDialog.open) renderBoard();
@@ -227,10 +235,17 @@ async function refreshScores(){
 async function openBoard(){
   boardBike=vehicleIndex;
   boardTrack=trackIndex;
+  showPrevious=false;
   renderBoard();
   if(!boardDialog.open) boardDialog.showModal();
   await refreshScores();
 }
+el('board-previous').onclick=()=>{
+  if(!previousBoards[boardTrack]) return;
+  showPrevious=!showPrevious;
+  renderBoard();
+  refreshScores();
+};
 el('open-board').onclick=()=>openBoard();
 el('close-board').onclick=()=>boardDialog.close();
 nameField.addEventListener('input',()=>{
@@ -316,7 +331,6 @@ function start(){
   el('submit-status').textContent='Times are saved automatically at the finish.';
   firstPerson=false;
   restart();
-  showNotice('Time for Serious Fun! · Cross the start line',3);
 }
 function restart(){
   if(!renderer||!riderDisplay||options.open) return;
@@ -423,7 +437,7 @@ function quit(){
 el('touch-camera').onclick=camera;
 el('restart').onclick=restart;
 async function syncPendingScores(){
-  await Promise.all(boards.map(board=>board.retry()));
+  await Promise.all([...boards,...previousBoards.filter(Boolean)].map(board=>board.retry()));
   await refreshScores();
 }
 addEventListener('online',syncPendingScores);
@@ -637,6 +651,7 @@ function render(now,dt,behind=false){
     cam[1]=Math.max(cam[1],track().height(cam[0],cam[2])+1.35);
   } else eye=null;
   renderer.begin(cam,target,fov,colour(track().sky),cockpit?s.lean*.24:0);
+  renderer.draw(cloudMesh);
   renderer.draw(trackMesh);
   drawSpectators(renderer,peopleMesh,circuit.spectators,s,track().height,now);
   if(isConeCourse()) drawCones(renderer,coneMarkers,cones,garage?null:circuit.gates[timer.expected]);
@@ -682,6 +697,7 @@ try{
     shadowShape.tri([0,0,0],point(i),point(i+1),0x32342e);
   }
   shadow=renderer.upload(shadowShape);
+  cloudMesh=buildClouds(renderer);
   peopleMesh=buildSpectators(renderer);
   coneMarkers=buildConeMarkers(renderer);
   buildCircuit();selectVehicle(0);

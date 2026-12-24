@@ -1,11 +1,14 @@
-import {Mesh,clamp,pose} from './render.js?v=062';
+import {Mesh,clamp,pose} from './render.js?v=070';
 
 export const CONE_PENALTY=3;
 
 export function makeCones(gates){
-  return gates.slice(1).map(({base})=>({
-    x:base.x,z:base.z,
-    vx:0,vz:0,tilt:0,yaw:0,hit:false,
+  return gates.slice(1).flatMap(gate=>[-1,1].map(side=>{
+    const offset=gate.width/2*side;
+    return {
+      x:gate.x+gate.dz*offset,z:gate.z-gate.dx*offset,
+      vx:0,vz:0,tilt:0,yaw:0,hit:false,
+    };
   }));
 }
 
@@ -56,7 +59,7 @@ export function drawCones(renderer,meshes,cones,gate){
   }
   if(!gate?.base) return;
   for(const side of [-1,1]){
-    const offset=side*gate.width/2;
+    const offset=side*(gate.width/2+.52);
     renderer.draw(meshes.marker,pose(gate.x+gate.dz*offset,.2,gate.z-gate.dx*offset,0));
   }
 }

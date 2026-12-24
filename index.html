@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Run | Suzuki Serious.Fun Experience</title>
-<link rel="stylesheet" href="style.css?v=062">
+<link rel="stylesheet" href="style.css?v=070">
 </head>
 <body>
 <div id="game-viewport">
@@ -17,7 +17,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.06.2</span>
+      <span class="version">v.07</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -119,6 +119,7 @@
     <h2 id="board-title">Leaderboard</h2>
     <div id="board-tracks" class="track-choices track-select" role="group" aria-label="Leaderboard course"></div>
     <div id="board-bikes" class="vehicle-choices"></div>
+    <button id="board-previous" type="button" aria-pressed="false" hidden>View previous layout</button>
     <p id="board-status" role="status"></p>
     <p id="board-personal"></p>
     <table><thead><tr><th scope="col">Rank</th><th scope="col">Rider</th><th scope="col">Best time</th></tr></thead><tbody id="board-rows"></tbody></table>
@@ -144,7 +145,7 @@
   </section>
 </dialog>
 <script type="module">
-import('./game.js?v=062').catch(error=>{
+import('./game.js?v=070').catch(error=>{
   const note=document.getElementById('error');
   note.hidden=false;
   note.textContent='The game could not load. Refresh the page or upload the complete release.';

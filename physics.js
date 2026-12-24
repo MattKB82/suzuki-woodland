@@ -1,5 +1,5 @@
-import {clamp, mix} from './render.js?v=062';
-import {nearest} from './tracks.js?v=062';
+import {clamp, mix} from './render.js?v=070';
+import {nearest} from './tracks.js?v=070';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
@@ -83,7 +83,7 @@ function stepAir(s,track,fromX,fromZ,dt){
       return;
     }
   }else if(!s.impact&&s.speed>=9&&track.takeoff?.(fromX,fromZ,s.x,s.z)){
-    s.verticalSpeed=Math.min(1.25,s.speed*.075);
+    s.verticalSpeed=track.launchBoost?Math.min(2.9,s.speed*track.launchBoost):Math.min(1.25,s.speed*.075);
     s.rideY=floor;
     s.airborne=true;
     return;
