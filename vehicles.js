@@ -1,4 +1,4 @@
-import {Mesh,pose,multiply} from './render.js?v=090';
+import {Mesh,pose,multiply} from './render.js?v=100';
 
 export const vehicles=[
   {id:'4s',name:'DR-Z4S',note:'Light dual-sport · quick direction changes',paint:0xefca27,rim:0x26292d,colourway:'Champion Yellow',max:37,power:8.6,agility:1.12,road:.93,dirt:1.15,kind:'s'},
@@ -70,6 +70,28 @@ function suspensionLink(renderer,mesh,base,top){
   const transform=pose(...base,Math.atan2(dx,dz),Math.atan2(flat,dy));
   for(const i of [4,5,6]) transform[i]*=length;
   renderer.draw(mesh,transform);
+}
+
+function buildSeatedBody(mesh,seatY,outfit){
+  // Height above the seat, half-width, and rear/front edges along the bike.
+  const profile=[
+    [-.045,.055,-.30,-.19], [.018,.153,-.34,-.12], [.100,.188,-.36,-.085],
+    [.157,.185,-.36,-.078], [.219,.177,-.351,-.075], [.301,.190,-.333,-.044],
+    [.405,.218,-.301,-.009], [.472,.190,-.260,.006], [.521,.088,-.190,-.020],
+    [.540,.067,-.150,-.019], [.550,.017,-.105,-.070],
+  ];
+  const segments=16;
+  const point=([height,width,rear,front],i)=>{
+    const angle=i*Math.PI*2/segments;
+    return [Math.sin(angle)*width,seatY+height,(front+rear)/2+Math.cos(angle)*(front-rear)/2];
+  };
+  for(let ring=0;ring<profile.length-1;ring++){
+    const [lower,upper]=[profile[ring],profile[ring+1]];
+    const colour=ring<3?outfit.trousers:outfit.jacket;
+    for(let i=0;i<segments;i++){
+      mesh.quad(point(lower,i),point(lower,i+1),point(upper,i+1),point(upper,i),colour);
+    }
+  }
 }
 
 export function buildVehicle(renderer,v,outfit){
@@ -158,14 +180,13 @@ export function buildVehicle(renderer,v,outfit){
     bars.ellipsoid(side*.321,hy+.173,hz-.09,.064,.031,.025,black,9,5);
     bars.ellipsoid(side*.321,hy+.173,hz-.105,.054,.022,.012,0xa9b9c7,9,5);
   }
-  rider.ellipsoid(0,seatY+.28,-.18,.23,.31,.16,outfit.jacket);
-  rider.ellipsoid(0,seatY+.12,-.33,.19,.18,.19,outfit.trousers);
+  buildSeatedBody(rider,seatY,outfit);
   rider.ellipsoid(0,seatY+.64,-.04,.145,.153,.17,outfit.helmet);
   rider.ellipsoid(0,seatY+.635,.074,.133,.075,.074,0x283c56);
   rider.ellipsoid(0,seatY+.66,-.063,.149,.047,.15,outfit.stripe);
   for(const side of [-1,1]){
     const x=side*(.185);
-    rider.cylinder([side*.12,seatY+.1,-.36],[x,seatY-.14,.16],.113,.084,outfit.trousers,10);
+    rider.cylinder([side*.111,seatY+.106,-.248],[x,seatY-.14,.16],.104,.084,outfit.trousers,10);
     rider.cylinder([x,seatY-.14,.16],[x,.51,-.15],.087,.055,outfit.trousers,10);
     rider.ellipsoid(x,.51,-.105,.066,.075,.125,black);
     const elbow=[side*.27,seatY+.26,-.03], hand=[side*.33,hy+.035,axle+hz-.075];

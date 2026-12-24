@@ -1,4 +1,4 @@
-import {Mesh,pose} from './render.js?v=090';
+import {Mesh,pose} from './render.js?v=100';
 
 const palette=[
   [0x487cce,0xb98266], [0xb24056,0x7e5041], [0x688e52,0xdbad8e],
