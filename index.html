@@ -4,11 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodland Run | Suzuki Serious.Fun Experience</title>
-<link rel="stylesheet" href="style.css?v=070">
+<link rel="stylesheet" href="style.css?v=090">
 </head>
 <body>
 <div id="game-viewport">
-<div id="world"></div>
 <div id="game-ui">
 <div id="garage">
   <header>
@@ -17,28 +16,34 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.07</span>
+      <span class="version">v.09</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
   </header>
   <main id="garage-content">
-    <div class="garage-selection">
     <div class="intro">
       <p class="overline">Suzuki Serious.Fun Experience</p>
       <h1>Woodland Run</h1>
-      <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
     </div>
-    <section class="track-select" aria-labelledby="track-label">
-      <h2 id="track-label">Course</h2>
-      <div id="tracks" class="track-choices" role="group" aria-labelledby="track-label"></div>
-    </section>
-    <section aria-labelledby="vehicle-label">
-      <h2 id="vehicle-label">Vehicle</h2>
-      <div id="vehicles" class="vehicle-choices" role="group" aria-labelledby="vehicle-label"></div>
-      <p id="vehicle-note"></p>
-      <dl id="vehicle-stats" class="vehicle-stats" aria-label="In-game vehicle ratings"></dl>
-    </section>
+    <div class="garage-selection">
+      <div class="course-picker">
+        <label id="track-label" for="tracks">Course</label>
+        <select id="tracks" aria-describedby="circuit-meta"></select>
+        <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
+      </div>
+      <section aria-labelledby="vehicle-label">
+        <h2 id="vehicle-label">Vehicle</h2>
+        <div id="vehicles" class="vehicle-choices" role="group" aria-labelledby="vehicle-label"></div>
+        <details class="bike-details">
+          <summary>Bike details</summary>
+          <p id="vehicle-note"></p>
+          <dl id="vehicle-stats" class="vehicle-stats" aria-label="In-game vehicle ratings"></dl>
+        </details>
+      </section>
+    </div>
+    <div id="bike-preview" role="img" aria-label="Bike and rider preview">
+      <div id="world"></div>
     </div>
     <div class="garage-entry">
     <div class="outfit" role="group" aria-label="Rider outfit">
@@ -145,7 +150,7 @@
   </section>
 </dialog>
 <script type="module">
-import('./game.js?v=070').catch(error=>{
+import('./game.js?v=090').catch(error=>{
   const note=document.getElementById('error');
   note.hidden=false;
   note.textContent='The game could not load. Refresh the page or upload the complete release.';

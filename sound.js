@@ -1,14 +1,105 @@
-// Generic browser audio. All engines and effects are synthesised in real time.
+// Existing engine and tyre audio, plus the supplied recordings.
 const surfaceProfile={
   Gravel:[530,13,210,1,.54],
   Tarmac:[880,22,480,.57,1.4],
   Dirt:[340,17,280,1.2,.36],
   Mud:[190,7,95,1.08,.88],
 };
+const recordings={
+  music:{file:'menu-music.mp3',level:.40,loop:true},
+  click:{file:'menu-click.wav',level:.37},
+  announcer:{file:'race-start.wav',level:.76},
+};
+
 export class RideSound {
   context = null;
   muted = false;
   nextImpact = 0;
+  scene = 'garage';
+  downloads = new Map();
+  decoded = new Map();
+  playing = new Map();
+  requests = new Map();
+
+  preload(){
+    if(!['http:','https:'].includes(location.protocol)) return;
+    for(const [id,{file}] of Object.entries(recordings)){
+      const url=new URL(file,import.meta.url);
+      this.downloads.set(id,fetch(url).then(response=>{
+        if(!response.ok) throw Error('Audio file unavailable');
+        return response.arrayBuffer();
+      }).catch(()=>null));
+    }
+  }
+
+  buffer(id){
+    if(!this.decoded.has(id)){
+      const download=this.downloads.get(id);
+      if(!download) return null;
+      const ready=download.then(bytes=>bytes?this.context.decodeAudioData(bytes):null).catch(()=>null);
+      this.decoded.set(id,ready);
+    }
+    return this.decoded.get(id);
+  }
+
+  stopRecording(id){
+    this.requests.delete(id);
+    const playing=this.playing.get(id);
+    if(playing){
+      this.playing.delete(id);
+      playing.stop();
+    }
+  }
+
+  async playRecording(id){
+    if(this.muted||!this.context) return;
+    if(id==='music'&&(this.scene!=='garage'||this.requests.has(id)||this.playing.has(id))) return;
+    if(id==='announcer'&&this.scene!=='riding'||id==='click'&&this.scene==='riding') return;
+    this.stopRecording(id);
+    const request={};
+    this.requests.set(id,request);
+    const buffer=await this.buffer(id);
+    if(this.requests.get(id)!==request) return;
+    this.requests.delete(id);
+    if(!buffer||this.muted||this.context.state!=='running') return;
+    const {loop,level}=recordings[id];
+    const source=this.context.createBufferSource(), gain=this.context.createGain();
+    source.buffer=buffer;
+    source.loop=Boolean(loop);
+    gain.gain.value=level;
+    source.connect(gain).connect(this.recordingBus);
+    this.playing.set(id,source);
+    source.onended=()=>{
+      if(this.playing.get(id)===source) this.playing.delete(id);
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
+  }
+
+  setScene(scene){
+    if(this.scene===scene) return;
+    this.scene=scene;
+    if(scene!=='garage') this.stopRecording('music');
+    if(scene!=='riding') this.stopRecording('announcer');
+    if(scene==='riding') this.stopRecording('click');
+    if(scene==='garage'&&this.context?.state==='running') this.playRecording('music');
+  }
+
+  setMuted(value){
+    this.muted=value;
+    if(value){
+      for(const id of Object.keys(recordings)) this.stopRecording(id);
+    }
+  }
+
+  async announceStart(){
+    const request={};
+    this.startRequest=request;
+    await this.unlock();
+    if(this.startRequest===request&&this.scene==='riding') await this.playRecording('announcer');
+  }
+
   async unlock() {
     if(this.muted) return;
     if(!this.context){
@@ -20,12 +111,15 @@ export class RideSound {
     if(this.context.state!=='running'&&this.context.state!=='closed'){
       try{await this.context.resume()}catch{}
     }
+    if(this.context.state==='running'&&this.scene==='garage') this.playRecording('music');
   }
 
   setup(ctx){
     const master=ctx.createGain();
     master.gain.value=0;
     master.connect(ctx.destination);
+    const recordingBus=ctx.createGain();
+    recordingBus.connect(ctx.destination);
     const filter=ctx.createBiquadFilter();
     filter.type='lowpass';
     filter.frequency.value=220;
@@ -64,14 +158,15 @@ export class RideSound {
     texture.connect(tyre).connect(road).connect(master);
     texture.start();
 
-    Object.assign(this,{context:ctx,master,engineLevel,engine,harmonic,filter,tyre,road});
+    Object.assign(this,{context:ctx,master,recordingBus,engineLevel,engine,harmonic,filter,tyre,road});
   }
 
   frame(active,rider,vehicle,throttle=0,offTrack=false,surface='Gravel'){
     if(!this.context) return;
     const now=this.context.currentTime;
     const set=(param,value,lag=.07)=>param.setTargetAtTime(value,now,lag);
-    set(this.master.gain,(!this.muted&&active)?.83:0,.035);
+    const ridingLevel=this.playing.has('announcer')?.39:.83;
+    set(this.master.gain,(!this.muted&&active)?ridingLevel:0,.035);
     if(!active){
       set(this.engineLevel.gain,0);
       set(this.road.gain,0);

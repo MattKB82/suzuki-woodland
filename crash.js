@@ -1,4 +1,4 @@
-import {Mesh,pose} from './render.js?v=070';
+import {Mesh,pose} from './render.js?v=090';
 
 export const CRASH_SECONDS=1.45;
 const links=[

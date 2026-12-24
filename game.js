@@ -1,17 +1,17 @@
-import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=070';
-import {fitViewport} from './viewport.js?v=070';
-import {tracks,makeTrack} from './tracks.js?v=070';
-import {vehicles,buildVehicle} from './vehicles.js?v=070';
-import {RideSound} from './sound.js?v=070';
-import {Leaderboard,riderName} from './leaderboard.js?v=070';
-import {TouchRide,protectRideSurface} from './touch.js?v=070';
-import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=070';
-import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js?v=070';
-import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=070';
-import {makeSuspension,stepSuspension} from './suspension.js?v=070';
-import {makeCones,stepCones,buildConeMarkers,drawCones,CONE_PENALTY} from './cones.js?v=070';
-import {buildClouds} from './sky.js?v=070';
-import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=070';
+import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=090';
+import {fitViewport} from './viewport.js?v=090';
+import {tracks,makeTrack} from './tracks.js?v=090';
+import {vehicles,buildVehicle} from './vehicles.js?v=090';
+import {RideSound} from './sound.js?v=090';
+import {Leaderboard,riderName} from './leaderboard.js?v=090';
+import {TouchRide,protectRideSurface} from './touch.js?v=090';
+import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=090';
+import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js?v=090';
+import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=090';
+import {makeSuspension,stepSuspension} from './suspension.js?v=090';
+import {makeCones,stepCones,buildConeMarkers,drawCones,CONE_PENALTY} from './cones.js?v=090';
+import {buildClouds} from './sky.js?v=090';
+import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=090';
 
 const el=id=>document.getElementById(id);
 fitViewport(document.documentElement);
@@ -27,6 +27,7 @@ const vehicleButtons=vehicles.map((vehicle,i)=>{
   return button;
 });
 const sound=new RideSound();
+sound.preload();
 const controller=new RaceController();
 const limits=new TrackLimits();
 const boards=tracks.map(course=>new Leaderboard(course.scoreId??course.id));
@@ -71,20 +72,22 @@ const stats=attributes.map(([name,key,thresholds])=>{
 const track=()=>tracks[trackIndex], vehicle=()=>vehicles[vehicleIndex];
 const isConeCourse=()=>track().id==='cones';
 let coneMarkers, cones=[];
-const trackButtons=tracks.map((course,i)=>{
-  const button=document.createElement('button');
-  button.type='button';
-  button.textContent=course.name;
-  button.title=course.note;
-  button.onclick=()=>{
-    if(!renderer||i===trackIndex) return;
-    trackIndex=i;
-    buildCircuit();
-    updateGarageScores();
-    refreshScores();
-  };
-  el('tracks').append(button);
-  return button;
+const trackSelect=el('tracks');
+for(const [index,course] of tracks.entries()){
+  const option=document.createElement('option');
+  option.value=String(index);
+  option.textContent=course.name;
+  trackSelect.append(option);
+}
+trackSelect.addEventListener('change',()=>{
+  const next=Number(trackSelect.value);
+  if(!renderer||!tracks[next]||next===trackIndex) return;
+  trackIndex=next;
+  sound.unlock();
+  sound.playRecording('click');
+  buildCircuit();
+  updateGarageScores();
+  refreshScores();
 });
 const kits=[
   {name:'Navy',jacket:0x263b58,trousers:0x303947,sleeves:0x344e70},
@@ -110,6 +113,8 @@ function updateOutfit(){
   el('rider-helmet').textContent='Helmet · '+helmet.name;
   el('rider-kit').style.setProperty('--swatch','#'+kit.jacket.toString(16).padStart(6,'0'));
   el('rider-helmet').style.setProperty('--swatch','#'+helmet.helmet.toString(16).padStart(6,'0'));
+  el('rider-helmet').style.setProperty('--swatch-alt','#'+helmet.stripe.toString(16).padStart(6,'0'));
+  el('bike-preview').setAttribute('aria-label',vehicle().name+' with '+kit.name+' kit and '+helmet.name+' helmet');
   try{
     localStorage.setItem('woodland-rider-kit',kit.name);
     localStorage.setItem('woodland-rider-helmet',helmet.name);
@@ -135,7 +140,7 @@ function buildCircuit() {
   circuit=makeTrack(track());
   cones=isConeCourse()?makeCones(circuit.gates):[];
   trackMesh=renderer.upload(circuit.mesh);
-  trackButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===trackIndex)));
+  trackSelect.value=String(trackIndex);
   el('circuit-meta').textContent=track().surface+' · '+Math.round(circuit.length)+' m · '+(circuit.gates.length-1)+' checkpoints';
   el('start-label').textContent=isConeCourse()?'Start Cone Challenge':'Start Time Trial';
   el('pause-title').textContent=isConeCourse()?'CONE CHALLENGE BETA':track().name+' · TIME TRIAL';
@@ -306,11 +311,17 @@ function unlockAudio(){
   if(sound.muted||sound.context?.state==='running') return;
   sound.unlock().then(updateGarageAudio);
 }
-for(const type of ['click','touchend','keydown']){
+for(const type of ['touchend','keydown']){
   addEventListener(type,unlockAudio,{passive:true});
 }
+addEventListener('click',event=>{
+  unlockAudio();
+  const button=event.target.closest?.('button');
+  if(!button||button.disabled||button.id==='start'||button.id==='garage-audio'||button.id==='sound') return;
+  if(button.closest('#garage, #overlay, #leaderboard, #options')) sound.playRecording('click');
+},{capture:true,passive:true});
 el('garage-audio').onclick=()=>{
-  sound.muted=!sound.muted&&sound.context?.state==='running';
+  sound.setMuted(!sound.muted&&sound.context?.state==='running');
   el('sound').textContent=sound.muted?'Unmute':'Mute';
   el('sound').setAttribute('aria-pressed',String(sound.muted));
   sound.unlock().then(updateOptions);
@@ -326,7 +337,6 @@ function start(){
     return;
   }
   try{localStorage.setItem('suzuki-woodland-rider',riderDisplay)}catch{}
-  sound.unlock();
   sessionBest=null;
   el('submit-status').textContent='Times are saved automatically at the finish.';
   firstPerson=false;
@@ -337,6 +347,9 @@ function restart(){
   keys.clear();
   touch.clear();
   screen='riding';
+  sound.setScene(screen);
+  sound.announceStart();
+  el('game-viewport').prepend(el('world'));
   el('game-viewport').classList.add('ride-active');
   rider=null;
   clearResetHold();
@@ -410,6 +423,7 @@ function updateResetHold(held,dt){
 function pause(){
   if(screen==='garage'||options.open) return;
   screen=screen==='riding'?'paused':'riding';
+  sound.setScene(screen);
   el('game-viewport').classList.toggle('ride-active',screen==='riding');
   el('overlay').hidden=screen!=='paused';
   keys.clear();
@@ -429,6 +443,8 @@ function quit(){
   setCrash(null);
   touch.clear();
   screen='garage';keys.clear();
+  sound.setScene(screen);
+  el('bike-preview').append(el('world'));
   el('game-viewport').classList.remove('ride-active');
   clearResetHold();
   el('hud').hidden=true;el('overlay').hidden=true;el('garage').hidden=false;
@@ -442,7 +458,7 @@ async function syncPendingScores(){
 }
 addEventListener('online',syncPendingScores);
 el('sound').onclick=()=>{
-  sound.muted=!sound.muted;
+  sound.setMuted(!sound.muted);
   el('sound').textContent=sound.muted?'Unmute':'Mute';
   el('sound').setAttribute('aria-pressed',String(sound.muted));
   if(!sound.muted) sound.unlock();
@@ -501,7 +517,7 @@ function input(){
     if(state.pressed[1]) boardDialog.close();
     else navigateMenu(boardDialog,state.nav,state.pressed[0]);
   }else if(screen==='garage'){
-    navigateMenu(el('garage'),state.nav,state.pressed[0]);
+    navigateMenu(el('garage'),state.nav,state.pressed[0],state.pressed[1]);
   }else if(screen==='paused'){
     if(state.pressed[1]||state.hit('pause')) pause();
     else navigateMenu(el('overlay'),state.nav,state.pressed[0]);
@@ -615,23 +631,27 @@ function updateHUD(now){
   if(now>=noticeUntil) el('notice').textContent='';
   drawMap(rider);
 }
+function renderPreview(now){
+  const aspect=renderer.canvas.clientWidth/Math.max(1,renderer.canvas.clientHeight);
+  const orbit=1.54+Math.sin(now*.00055)*.28;
+  const distance=Math.max(3.3,3.55/Math.max(.35,aspect));
+  const camera=[-Math.sin(orbit)*distance,1.72,-Math.cos(orbit)*distance];
+  renderer.begin(camera,[0,.91,0],.71,colour(0x96acc1));
+  renderer.draw(shadow,pose(0,.012,0));
+  vehicleMesh.draw(pose(),0,0,true,null);
+}
 function render(now,dt,behind=false){
-  const garage=screen==='garage';
-  const s=garage?spawn(circuit.points[10],0):rider;
+  if(screen==='garage'){
+    renderPreview(now);
+    return;
+  }
+  const s=rider;
   const ground=track().height(s.x,s.z)+.19, rideY=(s.rideY??ground-.19)+.19, sx=Math.sin(s.yaw), cz=Math.cos(s.yaw);
   const cockpit=firstPerson&&!behind&&!crash;
-  const movement=garage||crash?null:suspension;
+  const movement=crash?null:suspension;
   const bodyDip=movement?(movement.front+movement.rear)*.5:0;
   let cam,target,fov=.96;
-  if(garage){
-    const grade=(track().height(s.x+sx,s.z+cz)-track().height(s.x-sx,s.z-cz))*.5;
-    s.pitch=-Math.atan(grade);
-    const orbit=s.yaw-1.28+Math.sin(now*.00022)*.19;
-    const distance=4.8;
-    cam=[s.x-Math.sin(orbit)*distance,ground+1.58,s.z-Math.cos(orbit)*distance];
-    target=[s.x+Math.cos(orbit)*1.43,ground+.77,s.z-Math.sin(orbit)*1.43];
-    fov=.8;
-  } else if(cockpit){
+  if(cockpit){
     cam=[s.x-sx*.24,rideY+vehicleMesh.seatY+.47-bodyDip*.65,s.z-cz*.24];
     target=[s.x+sx*14,cam[1]-1.92-s.pitch*10,s.z+cz*14];
     fov=1.10+rider.speed*.002;
@@ -645,7 +665,7 @@ function render(now,dt,behind=false){
       target=[mix(s.x,torso.x,.65),mix(ground+.55,torso.y,.70),mix(s.z,torso.z,.65)];
     }
   }
-  if(!garage&&!cockpit){
+  if(!cockpit){
     eye=eye?eye.map((v,i)=>mix(v,cam[i],1-Math.exp(-dt*14))):cam;
     cam=eye;
     cam[1]=Math.max(cam[1],track().height(cam[0],cam[2])+1.35);
@@ -654,7 +674,7 @@ function render(now,dt,behind=false){
   renderer.draw(cloudMesh);
   renderer.draw(trackMesh);
   drawSpectators(renderer,peopleMesh,circuit.spectators,s,track().height,now);
-  if(isConeCourse()) drawCones(renderer,coneMarkers,cones,garage?null:circuit.gates[timer.expected]);
+  if(isConeCourse()) drawCones(renderer,coneMarkers,cones,circuit.gates[timer.expected]);
   renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
   const fall=crash?1-Math.exp(-crash.time*6):0;
   const roll=crash?mix(s.lean,crash.side*1.42,fall):s.lean;

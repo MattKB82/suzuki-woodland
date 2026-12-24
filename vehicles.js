@@ -1,4 +1,4 @@
-import {Mesh,pose,multiply} from './render.js?v=070';
+import {Mesh,pose,multiply} from './render.js?v=090';
 
 export const vehicles=[
   {id:'4s',name:'DR-Z4S',note:'Light dual-sport · quick direction changes',paint:0xefca27,rim:0x26292d,colourway:'Champion Yellow',max:37,power:8.6,agility:1.12,road:.93,dirt:1.15,kind:'s'},

@@ -60,12 +60,28 @@ export class RaceController {
   }
 }
 
-export function navigateMenu(root,step,activate){
-  const choices=[...root.querySelectorAll('button,input,select')].filter(
+export function navigateMenu(root,step,activate,cancel=false){
+  const editing=root.querySelector('select[data-gamepad-editing]');
+  if(editing){
+    if(activate||cancel){
+      delete editing.dataset.gamepadEditing;
+    }else if(step){
+      editing.selectedIndex=(editing.selectedIndex+step+editing.options.length)%editing.options.length;
+      editing.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return;
+  }
+  const choices=[...root.querySelectorAll('button,input,select,summary')].filter(
     node=>!node.disabled&&node.getClientRects().length>0
   );
   if(!choices.length) return;
   const current=choices.indexOf(document.activeElement);
   if(step) choices[current<0?(step>0?0:choices.length-1):(current+step+choices.length)%choices.length].focus();
-  else if(activate&&current>=0) choices[current].click();
+  else if(activate&&current>=0){
+    const choice=choices[current];
+    if(choice.tagName==='SELECT'){
+      choice.dataset.gamepadEditing='true';
+      choice.addEventListener('blur',()=>delete choice.dataset.gamepadEditing,{once:true});
+    }else choice.click();
+  }
 }

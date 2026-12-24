@@ -1,4 +1,4 @@
-import {Mesh,clamp,pose} from './render.js?v=070';
+import {Mesh,clamp,pose} from './render.js?v=090';
 
 export const CONE_PENALTY=3;
 
