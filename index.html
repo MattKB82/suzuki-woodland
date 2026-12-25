@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=100">
+<link rel="stylesheet" href="style.css?v=102">
 </head>
 <body>
 <div id="game-viewport">
@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.10.1</span>
+      <span class="version">v.10.2</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -38,8 +38,8 @@
         <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
       </div>
       <section aria-labelledby="vehicle-label">
-        <h2 id="vehicle-label">Vehicle</h2>
-        <div id="vehicles" class="vehicle-choices" role="group" aria-labelledby="vehicle-label"></div>
+        <label id="vehicle-label" for="vehicles">Bike</label>
+        <select id="vehicles"></select>
         <details class="bike-details">
           <summary>Bike details</summary>
           <p id="vehicle-note"></p>
@@ -155,7 +155,7 @@
   </section>
 </dialog>
 <script type="module">
-import('./game.js?v=100').catch(error=>{
+import('./game.js?v=102').catch(error=>{
   const note=document.getElementById('error');
   note.hidden=false;
   note.textContent='The game could not load. Refresh the page or upload the complete release.';

@@ -15,19 +15,22 @@ import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=
 
 const el=id=>document.getElementById(id);
 fitViewport(document.documentElement);
-const vehicleButtons=vehicles.map((vehicle,i)=>{
-  const button=document.createElement('button');
-  const name=document.createElement('strong');
-  const type=document.createElement('small');
-  name.textContent=vehicle.name;
-  type.textContent=vehicle.kind==='de'?'Adventure twin':'Dual-sport';
-  button.append(name,type);
-  button.addEventListener('click',()=>selectVehicle(i));
-  el('vehicles').append(button);
-  return button;
-});
+const bikeSelect=el('vehicles');
+for(const [index,vehicle] of vehicles.entries()){
+  const option=document.createElement('option');
+  option.value=String(index);
+  option.textContent=vehicle.name;
+  bikeSelect.append(option);
+}
 const sound=new RideSound();
 sound.preload();
+bikeSelect.addEventListener('change',()=>{
+  const next=Number(bikeSelect.value);
+  if(!renderer||!vehicles[next]||next===vehicleIndex) return;
+  sound.unlock();
+  sound.playRecording('click');
+  selectVehicle(next);
+});
 const controller=new RaceController();
 const limits=new TrackLimits();
 const boards=tracks.map(course=>new Leaderboard(course.scoreId??course.id));
@@ -162,7 +165,7 @@ function updateGarage(){
 function selectVehicle(i){
   if(!renderer) return;
   vehicleIndex=i;
-  vehicleButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===i)));
+  bikeSelect.value=String(i);
   vehicleMesh?.dispose();
   const outfit=updateOutfit();
   vehicleMesh=buildVehicle(renderer,vehicle(),outfit);
