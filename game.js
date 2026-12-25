@@ -2,7 +2,7 @@ import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=100';
 import {fitViewport} from './viewport.js?v=100';
 import {tracks,makeTrack} from './tracks.js?v=100';
 import {vehicles,buildVehicle} from './vehicles.js?v=100';
-import {RideSound} from './sound.js?v=100';
+import {RideSound} from './sound.js?v=104';
 import {Leaderboard,riderName} from './leaderboard.js?v=100';
 import {TouchRide,protectRideSurface} from './touch.js?v=100';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=100';
@@ -42,6 +42,7 @@ const boardDialog=el('leaderboard');
 const boardStatus=el('board-status');
 let boardBike=0, boardTrack=0, showPrevious=false, riderDisplay='', sessionBest=null;
 let stoppedFor=0, recoveryArmed=false, peopleMesh, crashMesh, crash=null;
+let launchRequest=null;
 let suspension=makeSuspension();
 try{nameField.value=localStorage.getItem('suzuki-woodland-rider')||''}catch{}
 const time=t=>Number.isFinite(t)&&t>=0?(() => {
@@ -351,7 +352,6 @@ function restart(){
   touch.clear();
   screen='riding';
   sound.setScene(screen);
-  sound.announceStart();
   el('game-viewport').prepend(el('world'));
   el('game-viewport').classList.add('ride-active');
   rider=null;
@@ -364,8 +364,20 @@ function restart(){
   if(isConeCourse()) cones=makeCones(circuit.gates);
   placeRider(recoveryPoint(circuit,timer));
   rider.launchLocked=true;
-  showNotice('Cross the start line');
+  beginLaunch();
   el('session-label').textContent=isConeCourse()?'CONE CHALLENGE BETA':'TIME TRIAL · '+track().name;
+}
+function beginLaunch(){
+  const request={};
+  launchRequest=request;
+  resetButton.disabled=true;
+  showNotice('Get ready…',Infinity);
+  sound.announceStart().then(()=>{
+    if(launchRequest!==request||screen!=='riding') return;
+    launchRequest=null;
+    resetButton.disabled=false;
+    showNotice('Go! · Cross the start line');
+  });
 }
 function placeRider(point){
   const points=rider?.points??0, launchLocked=rider?.launchLocked??false;
@@ -436,13 +448,17 @@ function pause(){
     el('session-best').textContent=time(sessionBest);
     el('resume').focus();
   }
-  else el('pause').blur();
+  else {
+    if(launchRequest) beginLaunch();
+    el('pause').blur();
+  }
 }
 function camera(){
   firstPerson=!firstPerson; eye=null;
   showNotice(firstPerson?'First person':'Chase camera',1.1);
 }
 function quit(){
+  launchRequest=null;
   setCrash(null);
   touch.clear();
   screen='garage';keys.clear();
@@ -469,7 +485,7 @@ el('sound').onclick=()=>{
 el('pause').onclick=el('resume').onclick=pause;
 el('quit').onclick=quit;
 resetButton.addEventListener('pointerdown',e=>{
-  if(e.button!==0||screen!=='riding'||crash) return;
+  if(e.button!==0||screen!=='riding'||crash||launchRequest) return;
   if(e.pointerType==='touch'){
     recover();
     return;
@@ -613,7 +629,7 @@ function updateHUD(now){
   el('lap-time').textContent=time(timer.current);
   el('last-time').textContent=time(timer.last);
   el('best-time').textContent=time(sessionBest);
-  el('gate').textContent=timer.invalid?timer.invalidReason+' · Lap invalid':timer.start===null?'Waiting for start':('Lap '+(timer.laps+1)+' · '+(timer.expected?'Checkpoint '+timer.expected+'/'+(circuit.gates.length-1):'Finish line'));
+  el('gate').textContent=launchRequest?'Waiting for ready cue':timer.invalid?timer.invalidReason+' · Lap invalid':timer.start===null?'Waiting for start':('Lap '+(timer.laps+1)+' · '+(timer.expected?'Checkpoint '+timer.expected+'/'+(circuit.gates.length-1):'Finish line'));
   const checkpoints=el('checkpoints');
   checkpoints.hidden=timer.start===null||timer.invalid;
   checkpoints.value=timer.expected===0?circuit.gates.length-1:timer.expected-1;
@@ -690,7 +706,7 @@ function frame(now){
   const dt=clamp((now-(last||now))/1000,0,.12);last=now;
   const control=input();
   if(screen==='riding'){
-    accumulator+=dt;
+    accumulator=launchRequest?0:accumulator+dt;
     while(accumulator>=fixed){
       if(crash){
         stepCrash(crash,fixed,track().height);
@@ -708,7 +724,7 @@ function frame(now){
     }
     updateHUD(now);
   }else accumulator=0;
-  sound.frame(screen==='riding',rider,vehicle(),resetLatched||crash?0:control.throttle,off,track().surface);
+  sound.frame(screen==='riding',rider,vehicle(),resetLatched||crash||launchRequest?0:control.throttle,off,track().surface);
   if(screen!=='paused') render(now,dt,control.behind);
   requestAnimationFrame(frame);
 }
@@ -726,6 +742,7 @@ try{
   buildCircuit();selectVehicle(0);
   syncPendingScores();
   el('start').disabled=false;
+  unlockAudio();
   requestAnimationFrame(frame);
 }catch(error){
   el('error').hidden=false;

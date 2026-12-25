@@ -8,8 +8,15 @@ const surfaceProfile={
 const recordings={
   music:{file:'menu-music.mp3',level:.40,loop:true},
   click:{file:'menu-click.wav',level:.37},
-  announcer:{file:'race-start.wav',level:.76},
+  welcome1:{file:'welcome1.wav',level:.78},
+  welcome2:{file:'welcome2.wav',level:.78},
+  welcome3:{file:'welcome3.wav',level:.78},
+  ready1:{file:'ready1.wav',level:.78},
+  ready2:{file:'ready2.wav',level:.78},
 };
+
+const randomTake=(prefix,count)=>prefix+(1+Math.floor(Math.random()*count));
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 export class RideSound {
   context = null;
@@ -20,6 +27,8 @@ export class RideSound {
   decoded = new Map();
   playing = new Map();
   requests = new Map();
+  welcomeTimer = null;
+  startRequest = null;
 
   preload(){
     if(!['http:','https:'].includes(location.protocol)) return;
@@ -47,41 +56,71 @@ export class RideSound {
     const playing=this.playing.get(id);
     if(playing){
       this.playing.delete(id);
-      playing.stop();
+      playing.source.stop();
     }
   }
 
-  async playRecording(id){
+  async playRecording(id,take=id){
     if(this.muted||!this.context) return;
     if(id==='music'&&(this.scene!=='garage'||this.requests.has(id)||this.playing.has(id))) return;
-    if(id==='announcer'&&this.scene!=='riding'||id==='click'&&this.scene==='riding') return;
+    if(id==='ready'&&this.scene!=='riding') return;
+    if(id==='welcome'&&this.scene!=='garage') return;
+    if(id==='click'&&this.scene==='riding') return;
     this.stopRecording(id);
     const request={};
     this.requests.set(id,request);
-    const buffer=await this.buffer(id);
+    const buffer=await this.buffer(take);
     if(this.requests.get(id)!==request) return;
     this.requests.delete(id);
     if(!buffer||this.muted||this.context.state!=='running') return;
-    const {loop,level}=recordings[id];
+    const {loop,level}=recordings[take];
     const source=this.context.createBufferSource(), gain=this.context.createGain();
     source.buffer=buffer;
     source.loop=Boolean(loop);
     gain.gain.value=level;
     source.connect(gain).connect(this.recordingBus);
-    this.playing.set(id,source);
+    let finish;
+    const ended=new Promise(resolve=>{finish=resolve});
+    const playback={source,gain,ended};
+    this.playing.set(id,playback);
     source.onended=()=>{
-      if(this.playing.get(id)===source) this.playing.delete(id);
+      if(this.playing.get(id)===playback) this.playing.delete(id);
       source.disconnect();
       gain.disconnect();
+      finish();
+      if(id==='welcome'&&!this.playing.has('welcome')) this.setMusicLevel(recordings.music.level);
     };
     source.start();
+    if(id==='music'){
+      this.welcomeTimer=setTimeout(()=>{
+        this.welcomeTimer=null;
+        this.playRecording('welcome',randomTake('welcome',3));
+      },3000);
+    }
+    if(id==='welcome') this.setMusicLevel(.15);
+    return playback;
+  }
+
+  setMusicLevel(level){
+    const music=this.playing.get('music');
+    if(music) music.gain.gain.setTargetAtTime(level,this.context.currentTime,.06);
+  }
+
+  stopMenu(){
+    clearTimeout(this.welcomeTimer);
+    this.welcomeTimer=null;
+    this.stopRecording('welcome');
+    this.stopRecording('music');
   }
 
   setScene(scene){
     if(this.scene===scene) return;
     this.scene=scene;
-    if(scene!=='garage') this.stopRecording('music');
-    if(scene!=='riding') this.stopRecording('announcer');
+    if(scene!=='garage') this.stopMenu();
+    if(scene!=='riding'){
+      this.startRequest=null;
+      this.stopRecording('ready');
+    }
     if(scene==='riding') this.stopRecording('click');
     if(scene==='garage'&&this.context?.state==='running') this.playRecording('music');
   }
@@ -89,15 +128,36 @@ export class RideSound {
   setMuted(value){
     this.muted=value;
     if(value){
-      for(const id of Object.keys(recordings)) this.stopRecording(id);
+      this.startRequest=null;
+      this.stopMenu();
+      this.stopRecording('ready');
+      this.stopRecording('click');
     }
   }
 
   async announceStart(){
     const request={};
     this.startRequest=request;
-    await this.unlock();
-    if(this.startRequest===request&&this.scene==='riding') await this.playRecording('announcer');
+    this.stopRecording('ready');
+    const begin=async()=>{
+      await this.unlock();
+      if(this.startRequest===request&&this.scene==='riding'){
+        return this.playRecording('ready',randomTake('ready',2));
+      }
+    };
+    if(this.muted) return delay(650);
+    let timeout;
+    const playback=await Promise.race([
+      begin().catch(()=>null),
+      new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),2200)}),
+    ]).finally(()=>clearTimeout(timeout));
+    if(this.startRequest!==request) return;
+    if(playback) await playback.ended;
+    else{
+      this.startRequest=null;
+      this.stopRecording('ready');
+      await delay(650);
+    }
   }
 
   async unlock() {
@@ -165,7 +225,7 @@ export class RideSound {
     if(!this.context) return;
     const now=this.context.currentTime;
     const set=(param,value,lag=.07)=>param.setTargetAtTime(value,now,lag);
-    const ridingLevel=this.playing.has('announcer')?.39:.83;
+    const ridingLevel=this.playing.has('ready')?.39:.83;
     set(this.master.gain,(!this.muted&&active)?ridingLevel:0,.035);
     if(!active){
       set(this.engineLevel.gain,0);
