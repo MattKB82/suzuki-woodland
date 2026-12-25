@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=102">
+<link rel="stylesheet" href="style.css?v=103">
 </head>
 <body>
 <div id="game-viewport">
@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.10.2</span>
+      <span class="version">v.10.3</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -37,15 +37,14 @@
         <select id="tracks" aria-describedby="circuit-meta"></select>
         <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
       </div>
-      <section aria-labelledby="vehicle-label">
+      <div class="bike-picker">
         <label id="vehicle-label" for="vehicles">Bike</label>
         <select id="vehicles"></select>
-        <details class="bike-details">
-          <summary>Bike details</summary>
-          <p id="vehicle-note"></p>
-          <dl id="vehicle-stats" class="vehicle-stats" aria-label="In-game vehicle ratings"></dl>
-        </details>
-      </section>
+      </div>
+      <div class="bike-specs">
+        <p id="vehicle-note"></p>
+        <dl id="vehicle-stats" class="vehicle-stats" aria-label="In-game vehicle ratings"></dl>
+      </div>
     </div>
     <div id="bike-preview" role="img" aria-label="Bike and rider preview">
       <div id="world"></div>

@@ -84,8 +84,6 @@ button:disabled {opacity:.5;cursor:default}
 }
 #tracks[data-gamepad-editing],#vehicles[data-gamepad-editing] {outline:2px solid #ffd56a;outline-offset:1px}
 .course-picker .circuit-meta {margin-top:3px}
-.bike-details {margin-top:4px;font-size:.72rem;color:#c8d9e6}
-.bike-details summary {width:max-content;cursor:pointer;padding-block:3px}
 .overline {font-size:.67rem;font-weight:750;letter-spacing:.15em;color:#aaceff}
 .intro h1 {
   margin:3px 0 4px;
@@ -117,9 +115,9 @@ button:disabled {opacity:.5;cursor:default}
 .primary {width:100%;display:flex;justify-content:space-between;align-items:center;gap:3px;background:#1866ed;border-color:#62a0ff;font-weight:750}
 .primary:hover {background:#2578fc}
 #track-info {margin-top:8px}
-.score-pair {display:flex;gap:5px}
+.score-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .best {
-  display:inline-flex;align-items:center;justify-content:space-between;gap:5px;
+  display:flex;min-width:0;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 5px;
   padding:4px 6px;background:#101a28e6;border:1px solid #67809b;border-radius:4px;
   font-size:.62rem;letter-spacing:.03em
 }
@@ -384,5 +382,38 @@ button:disabled {opacity:.5;cursor:default}
 
 @container game (orientation:landscape) {
   .touch-riding #touch-pads [data-control="brake"] {width:100%}
-  .touch-riding #touch-pads [data-control="drift"] {min-height:clamp(52px,17cqh,100px)}
+  .touch-riding #touch-pads [data-control="brake"],
+  .touch-riding #touch-pads [data-control="drift"] {height:clamp(52px,17cqh,100px)}
+}
+
+@container game (orientation:landscape) {
+  #garage #tracks,#garage #vehicles,#garage #entry input {font-size:.9rem}
+  #garage #track-label,#garage #vehicle-label {font-size:.69rem}
+  #garage #tracks,#garage #vehicles {padding-block:2px;min-height:31px}
+}
+@container game (max-height:440px) and (orientation:landscape) {
+  #garage-content {column-gap:8px;row-gap:5px}
+  #garage #vehicle-note {
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    margin-top:4px
+  }
+  #garage .vehicle-stats {row-gap:1px;line-height:1.28;margin-top:4px}
+  #garage #tracks,#garage #vehicles {min-height:28px}
+}
+@container game (max-height:320px) and (orientation:landscape) {
+  #garage header {height:31px}
+  #garage .intro h1 {font-size:21px}
+  #garage #tracks,#garage #vehicles,#garage #entry input,
+  #garage .garage-actions button,#garage .outfit button {min-height:27px}
+  #garage #track-label,#garage #vehicle-label {margin-bottom:2px}
+  #garage .course-picker .circuit-meta {margin-top:2px}
+}
+@container game (max-height:650px) and (orientation:portrait) {
+  #garage-content {grid-template-rows:auto auto minmax(72px,1fr) auto;row-gap:5px}
+  #garage .garage-selection {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 7px}
+  #garage .course-picker {margin:0}
+  #garage .bike-specs {grid-column:1/-1}
+  #garage .vehicle-stats {row-gap:1px;line-height:1.25;margin-top:3px}
+  #garage #vehicle-note {margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #garage .course-picker .circuit-meta {line-height:1.1;font-size:.65rem}
 }
