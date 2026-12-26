@@ -107,9 +107,8 @@ function pineBranches(mesh,x,y,z,size,tints){
   }
 }
 
-export function makeTrack(track) {
-  let seed=track.seed, length=0;
-  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+export function courseLayout(track) {
+  let length=0;
   const samples=track.shape.length*21;
   const points=Array.from({length:samples},(_,i)=>{
     const t=i/21,[x,z]=point(t,track.shape),[nx,nz]=point(t+.006,track.shape);
@@ -128,6 +127,14 @@ export function makeTrack(track) {
     const side=i%2?1:-1;
     return {...p,x:p.x+p.dz*side*1.5,z:p.z-p.dx*side*1.5,width:3.65,base:p};
   }):centers;
+  return {points,gates,length};
+}
+
+export function makeTrack(track,layout=courseLayout(track)){
+  const {points,gates,length}=layout;
+  const samples=points.length, cones=track.id==='cones';
+  let seed=track.seed;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const mesh=new Mesh(), obstacles=[], spectators=[];
   const y=track.height;
   for(let x=-360;x<360;x+=4) for(let z=-360;z<360;z+=4) {
