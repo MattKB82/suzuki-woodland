@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Serious.Fun Racing | Suzuki GB</title>
+<title>Serious-Fun-Real | Suzuki GB</title>
 <meta name="theme-color" content="#101f22">
-<meta name="apple-mobile-web-app-title" content="Serious.Fun Racing">
+<meta name="apple-mobile-web-app-title" content="Serious-Fun-Real">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=103">
+<link rel="stylesheet" href="style.css?v=real1">
 </head>
 <body>
 <div id="game-viewport">
@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.10.4</span>
+      <span class="version">v.1.1</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -29,12 +29,12 @@
   <main id="garage-content">
     <div class="intro">
       <p class="overline">Designed by Suzuki GB</p>
-      <h1>Serious.Fun Racing</h1>
+      <h1>Serious-Fun-Real</h1>
     </div>
     <div class="garage-selection">
       <div class="course-picker">
         <label id="track-label" for="tracks">Course</label>
-        <select id="tracks" aria-describedby="circuit-meta"></select>
+        <select id="tracks" aria-describedby="circuit-meta" disabled></select>
         <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
       </div>
       <div class="bike-picker">
@@ -64,6 +64,7 @@
         <button id="open-options" type="button">Options</button>
       </div>
     </form>
+    <p id="graphics-warning" hidden>Standard graphics active</p>
     <p id="error" role="alert" hidden></p>
     <div id="track-info">
       <div class="score-pair">
@@ -138,6 +139,13 @@
 <dialog id="options" aria-labelledby="options-title">
   <section class="board-panel">
     <h2 id="options-title">Options</h2>
+    <h3>Graphics</h3>
+    <label for="graphics-quality" class="graphics-label">Quality preset</label>
+    <select id="graphics-quality">
+      <option value="phone">Phone</option>
+      <option value="high">High</option>
+    </select>
+    <p id="graphics-status">Phone adapts resolution under load. High uses a higher fixed resolution and updates reflections and shadows more often.</p>
     <h3>Controller</h3>
     <p>D-pad or left stick to move · A to select · B to go back.</p>
     <p>Select an action, then press the button or trigger you want to use.</p>
@@ -154,7 +162,7 @@
   </section>
 </dialog>
 <script type="module">
-import('./game.js?v=104').catch(error=>{
+import('./game.js?v=real11').catch(error=>{
   const note=document.getElementById('error');
   note.hidden=false;
   note.textContent='The game could not load. Refresh the page or upload the complete release.';

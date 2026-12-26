@@ -6,8 +6,29 @@ export const vehicles=[
 ];
 const rubber=0x23252b, seat=0x292e34, silver=0xa5aeb9, alloy=0x6e7890, black=0x171b22;
 
+// Smooth shared vertices on curved shells whilst retaining creases.
+function soften(mesh,start,crease=.64){
+  const vertices=new Map(), data=mesh.data;
+  for(let i=start;i<data.length;i+=9){
+    const key=[data[i],data[i+1],data[i+2]].map(x=>Math.round(x*100000)).join(':');
+    const n=data.slice(i+3,i+6);
+    const ring=vertices.get(key)??[];
+    ring.push({normal:n,at:i+3});
+    vertices.set(key,ring);
+  }
+  for(const ring of vertices.values()) for(const {normal:[x,y,z],at} of ring){
+    let a=0,b=0,c=0;
+    for(const {normal:[nx,ny,nz]} of ring){
+      if(x*nx+y*ny+z*nz>=crease){a+=nx;b+=ny;c+=nz}
+    }
+    const len=Math.hypot(a,b,c);
+    if(len>0){data[at]=a/len;data[at+1]=b/len;data[at+2]=c/len;}
+  }
+}
+
 // Cross sections run from tail to nose. The bevels keep the silhouette angular.
 function panels(mesh,sections,colour){
+  const start=mesh.data.length;
   const corners=[[-.55,0],[.55,0],[1,.25],[1,.74],[.66,1],[-.66,1],[-1,.74],[-1,.25]];
   const ring=sections.map(([z,half,bottom,top])=>corners.map(([x,y])=>[x*half,bottom+(top-bottom)*y,z]));
   for(let i=0;i<ring.length-1;i++) for(let j=0;j<8;j++){
@@ -18,8 +39,9 @@ function panels(mesh,sections,colour){
     mesh.tri(ring[0][0],ring[0][j+1],ring[0][j],colour);
     mesh.tri(ring.at(-1)[0],ring.at(-1)[j],ring.at(-1)[j+1],colour);
   }
+  soften(mesh,start,.72);
 }
-function wheel(radius,width,tread,rim,brake){
+function wheel(radius,width,rim,brake,rear){
   const mesh=new Mesh();
   const segments=40;
   const at=(x,r,i)=>[x,Math.sin(i*2*Math.PI/segments)*r,Math.cos(i*2*Math.PI/segments)*r];
@@ -28,6 +50,7 @@ function wheel(radius,width,tread,rim,brake){
     const [a,ar]=bands[k], [b,br]=bands[k+1];
     for(let i=0;i<segments;i++) mesh.quad(at(a*width,ar*radius,i),at(b*width,br*radius,i),at(b*width,br*radius,i+1),at(a*width,ar*radius,i+1),rubber);
   }
+  soften(mesh,0,.56);
   const edge=width*.44;
   mesh.cylinder([-edge*.58,0,0],[edge*.58,0,0],radius*.18,radius*.18,alloy,16);
   for(const side of [-1,1]){
@@ -49,10 +72,25 @@ function wheel(radius,width,tread,rim,brake){
     const k=i*segments/8;
     mesh.cylinder(at(edge*.84,radius*.115,k),at(edge*.85,disc*.79,k+1),.012,.018,alloy,5);
   }
-  if(tread) for(let i=0;i<segments;i+=2){
-    for(const side of [-1,1]){
-      const x=side*width*.28;
-      mesh.quad(at(x-width*.105,radius*1.012,i+.15),at(x+width*.105,radius*1.012,i),at(x+width*.105,radius*1.012,i+.76),at(x-width*.105,radius*1.012,i+.92),black);
+  for(let i=0;i<segments;i+=2){
+    const treadBlocks=[[-.28,-.40,.97,i], [0,-.19,1,i+.54],[.28,.17,.97,i+.18]];
+    for(const [center,left,factor,atAngle] of treadBlocks){
+      const right=center+(center-left), angleEnd=atAngle+.86;
+      const a=at(left*width,radius*(factor-.014),atAngle);
+      const b=at(right*width,radius*(factor-.014),atAngle-.12);
+      const c=at(right*width,radius*(factor-.014),angleEnd);
+      const d=at(left*width,radius*(factor-.014),angleEnd+.14);
+      const upper=(x,i)=>at(x*width,radius*(factor+.025),i);
+      const u=upper(left+.035,atAngle+.12),v=upper(right-.035,atAngle);
+      const w=upper(right-.035,angleEnd-.14),t=upper(left+.035,angleEnd);
+      mesh.quad(u,v,w,t,0x292b2c);
+      mesh.quad(a,b,v,u,rubber);mesh.quad(b,c,w,v,rubber);
+      mesh.quad(c,d,t,w,rubber);mesh.quad(d,a,u,t,rubber);
+    }
+    const angle=i+.15;
+    if(rear){
+      mesh.quad(at(-edge,radius*.26,angle),at(-edge,radius*.39,angle),
+        at(-edge,radius*.39,angle+2),at(-edge,radius*.26,angle+2),0x777a76);
     }
   }
   return mesh;
@@ -94,16 +132,76 @@ function buildSeatedBody(mesh,seatY,outfit){
   }
 }
 
+function engineHardware(mesh,adv,axle){
+  const steel=0x909893, graphite=0x454a4a;
+  const x=adv?.155:.113,z=adv?.17:.10;
+  panels(mesh,[[-.30,.132,.407,.59],[-.09,.190,.396,.671],[.17,.176,.43,.65],[.30,.124,.48,.61]],graphite);
+  for(const side of [-1,1]){
+    const a=side*(adv?.170:.142),b=side*(adv?.233:.180),r=adv?.127:.115;
+    mesh.cylinder([a,.532,-.106],[b,.532,-.106],r,r*.89,0x888d85,20);
+    mesh.cylinder([b,.532,-.106],[b+side*.008,.532,-.106],r*.68,r*.64,steel,20);
+    for(let bolt=0;bolt<7;bolt++){
+      const theta=bolt*Math.PI*2/7;
+      const y=.532+Math.sin(theta)*r*.77, z=-.106+Math.cos(theta)*r*.77;
+      mesh.cylinder([b,y,z],[b+side*.011,y,z],.008,.008,0xb4b9b6,6);
+    }
+    mesh.cylinder([a,.528,.154],[side*(adv?.222:.171),.528,.154],.059,.054,graphite,12);
+    for(let i=0;i<5;i++){
+      const z=.31+i*.016;
+      mesh.box(side*x,.687,z,.015,.15,.008,i%2?0x4c5450:0x313a39);
+    }
+  }
+  for(const side of (adv?[-1,1]:[0])){
+    const skew=side*(x*.67);
+    panels(mesh,[[z-.12,.074,.573,.734],[z,.104,.595,.796],[z+.17,.086,.570,.713]],steel);
+    for(let fin=0;fin<5;fin++){
+      mesh.box(skew,.630+fin*.028,z+.012,adv?.305:.217,.009,.213,fin%2?0x717871:graphite);
+    }
+    const points=[[skew,.734,z+.15],[skew,.728,z+.24],[side*.16-.018,.664,z+.31],
+      [side*.17-.035,.522,z+.31],[side*.16-.05,.457,z+.24],[side*.13-.052,.44,z+.07]];
+    for(let i=0;i<points.length-1;i++) mesh.cylinder(points[i],points[i+1],.021,.021,0x9a8269,9);
+  }
+  // Chain upper run and underside return; the rear wheel retains independent rotation.
+  for(const [y,tail] of [[.452,.452],[.361,.197]]){
+    mesh.cylinder([-.079,y,-.18],[-.079,tail,-axle],.009,.009,0x5e6052,6);
+    for(let i=1;i<15;i++){
+      const t=i/15;
+      mesh.box(-.081,y+(tail-y)*t,-.18-(axle-.18)*t,.024,.020,.016,i%2?0x686a5c:0x484b44);
+    }
+  }
+}
+
+function rearTrim(body,hardware,lamps,adv){
+  const holderY=adv?.865:.838;
+  const tail=adv?-.944:-.963;
+  body.box(0,holderY-.078,tail,.115,.095,.070,0x242a2c);
+  lamps.box(0,holderY,tail-.039,.116,.032,.010,0xe71919);
+  lamps.box(0,holderY+.012,tail-.047,.103,.010,.005,0xff5f36);
+  const plateZ=tail-.017;
+  body.box(0,holderY-.145,plateZ,.133,.092,.017,0x202320);
+  body.box(0,holderY-.144,plateZ-.012,.118,.070,.009,0xc9a745);
+  for(const side of [-1,1]){
+    hardware.cylinder([side*.067,holderY-.028,tail],[side*.136,holderY-.028,tail],.011,.010,0x212825,6);
+    body.box(side*.151,holderY-.028,tail,.050,.024,.034,0x423a22);
+    lamps.box(side*.151,holderY-.028,tail-.019,.036,.013,.005,0xd6922c);
+    if(adv){
+      hardware.cylinder([side*.127,.958,-.48],[side*.149,.991,-.66],.014,.014,0x393e3c,8);
+      hardware.cylinder([side*.149,.991,-.66],[side*.129,.986,-.91],.014,.014,0x393e3c,8);
+      hardware.cylinder([side*.129,.986,-.91],[side*.088,.956,-.99],.014,.014,0x393e3c,8);
+    }
+  }
+  if(adv) body.box(0,.970,-.841,.228,.030,.259,0x2c3133);
+}
+
 export function buildVehicle(renderer,v,outfit){
   const adv=v.kind==='de';
-  const body=new Mesh(), rider=new Mesh(), bars=new Mesh(), paint=v.paint;
+  const body=new Mesh(), rider=new Mesh(), bars=new Mesh(), hardware=new Mesh(), lamps=new Mesh(), paint=v.paint;
   const rearR=.326, frontR=adv?.367:.365, axle=adv?.785:.735;
-  const back=renderer.upload(wheel(rearR,adv?.143:.126,true,v.rim,.42));
-  const front=renderer.upload(wheel(frontR,adv?.100:.089,true,v.rim,adv?.51:.64));
+  const back=renderer.upload(wheel(rearR,adv?.143:.126,v.rim,.42,true));
+  const front=renderer.upload(wheel(frontR,adv?.100:.089,v.rim,adv?.51:.64,false));
   const seatY=adv?.99:.95;
   const pipe=(a,b,r,c=silver)=>body.cylinder(a,b,r,r,c,9);
-  body.ellipsoid(0,.57,0,.24,.215,.37,alloy);
-  body.box(0,.48,.07,.33,.26,.46,black);
+  engineHardware(hardware,adv,axle);
   for(const x of [-1,1]){
     const w=x*(.125);
     pipe([w,.56,-.24],[w,seatY-.04,.43],.025,alloy);
@@ -141,13 +239,14 @@ export function buildVehicle(renderer,v,outfit){
       body.quad([side*.164,.793,.063],[side*.162,.778,.095],[side*.15,.789,.271],[side*.151,.806,.249],0x355c72);
     }
   }
-  body.box(0,adv?.848:.852,-.937,.135,.041,.05,0xa5202a);
-  body.box(0,adv?.725:.734,-.92,.092,.18,.056,black);
+  rearTrim(body,hardware,lamps,adv);
   const exhaustX=-.22, exhaustY=adv?.763:.716;
   pipe([exhaustX,.56,.2],[exhaustX,exhaustY,-.55],.033,alloy);
   pipe([exhaustX,exhaustY,-.37],[exhaustX,exhaustY+.083,-.91],adv?.084:.071,adv?black:silver);
   pipe([exhaustX,exhaustY+.078,-.89],[exhaustX,exhaustY+.083,-.925],.051,alloy);
-  for(let fin=0;fin<6;fin++) body.box(0,.54+fin*.024,-.01,adv?.35:.22,.008,.247,alloy);
+  const cap=[exhaustX,exhaustY+.083,-.932];
+  hardware.cylinder([cap[0],cap[1],cap[2]+.025],cap,adv?.056:.048,adv?.045:.042,0x858d8f,16);
+  hardware.cylinder([cap[0],cap[1],cap[2]+.002],[cap[0],cap[1],cap[2]-.004],.027,.025,0x181c1e,16);
 
   const forkX=adv?.105:.089;
   const tube=new Mesh(), slider=new Mesh(), swing=new Mesh();
@@ -155,10 +254,12 @@ export function buildVehicle(renderer,v,outfit){
   slider.cylinder([0,0,0],[0,1,0],.034,.036,adv?0xaa894f:black,9);
   swing.cylinder([0,0,0],[0,1,0],.034,.031,silver,8);
   const forkTube=renderer.upload(tube),forkSlider=renderer.upload(slider),swingArm=renderer.upload(swing);
+  const hy=seatY+.21,hz=-axle+.31;
   if(adv){
     panels(bars,[[-.31,.104,.745,.784],[-.10,.101,.778,.826],[.13,.093,.775,.812],[.29,.068,.731,.77]],black);
     for(const side of [-1,1]){
-      bars.box(side*.298,seatY+.255,-.016,.19,.083,.055,black,side*.13);
+      bars.box(side*.314,hy+.045,hz+.013,.172,.053,.038,black,side*.13);
+      bars.cylinder([side*.37,hy+.035,hz-.073],[side*.38,hy+.043,hz+.014],.011,.010,0x343a3d,7);
     }
   }else{
     panels(bars,[[-.19,.088,.778,.828],[.01,.081,.805,.85],[.26,.077,.785,.832],[.44,.048,.759,.804]],paint);
@@ -166,7 +267,6 @@ export function buildVehicle(renderer,v,outfit){
     bars.cylinder([0,1.024,-.077],[0,1.024,-.055],.043,.04,black,18);
     bars.cylinder([0,1.024,-.053],[0,1.024,-.045],.030,.03,0xdcebf3,18);
   }
-  const hy=seatY+.21,hz=-axle+.31;
   bars.box(0,seatY+.09,-.215,.231,.048,.106,black);
   bars.cylinder([0,seatY+.09,-.20],[0,hy-.016,hz-.068],.032,.028,black,9);
   bars.cylinder([-.34,hy+.034,hz-.075],[.34,hy+.034,hz-.075],.021,.021,silver,9);
@@ -195,6 +295,7 @@ export function buildVehicle(renderer,v,outfit){
     rider.ellipsoid(...hand,.056,.05,.054,black);
   }
   const whole=renderer.upload(body), person=renderer.upload(rider), steering=renderer.upload(bars);
+  const metal=renderer.upload(hardware,5), runningLights=renderer.upload(lamps,6);
   return {
     seatY,draw(transform,steer,spin,showRider,suspension){
       const frontTravel=suspension?.front??0, rearTravel=suspension?.rear??0;
@@ -204,6 +305,8 @@ export function buildVehicle(renderer,v,outfit){
       const head=multiply(chassis,pose(0,0,axle,steer));
       const frontAxle=multiply(transform,pose(0,0,axle,steer));
       renderer.draw(whole,chassis);
+      renderer.draw(metal,chassis);
+      renderer.draw(runningLights,chassis);
       renderer.draw(steering,head);
       renderer.draw(back,multiply(transform,pose(0,rearR,-axle,0,spin)));
       renderer.draw(front,multiply(frontAxle,pose(0,frontR,0,0,spin)));
@@ -219,6 +322,6 @@ export function buildVehicle(renderer,v,outfit){
       }
       if(showRider) renderer.draw(person,chassis);
     },
-    dispose(){for(const m of [whole,person,steering,front,back,forkTube,forkSlider,swingArm]) renderer.dispose(m)}
+    dispose(){for(const m of [whole,person,steering,front,back,forkTube,forkSlider,swingArm,metal,runningLights]) renderer.dispose(m)}
   };
 }

@@ -15,5 +15,5 @@ export function buildClouds(renderer){
         size*.61,0xf5fbff,9,5);
     }
   }
-  return renderer.upload(clouds);
+  return renderer.upload(clouds,1);
 }

@@ -74,6 +74,38 @@ export function nearest(points,x,z) {
   const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
   return {index, distance:Math.hypot(x-a.x-dx*t,z-a.z-dz*t),near,progress:a.s+Math.hypot(dx,dz)*t};
 }
+// Irregular clusters of pine boughs, with the original collision trunk retained.
+function pineBranches(mesh,x,y,z,size,tints){
+  const phase=(Math.sin(x*17.15+z*31.07)*43758.5453)%6.283;
+  const limbs=8;
+  for(let level=0;level<6;level++){
+    const h=.32+level*.113;
+    const spread=.242*(1.-level*.136);
+    const centre=[x,y+size*(h+.047),z];
+    const top=[x,y+size*(h+.23),z];
+    for(let limb=0;limb<limbs;limb++){
+      const a=phase+limb*Math.PI*.25+level*.71;
+      const extension=spread*(.79+.19*Math.sin(a*5.7+level)+.11*Math.cos(a*11));
+      const tip=[x+Math.cos(a)*size*extension,y+size*(h-.066+.022*Math.cos(a*5.1)),z+Math.sin(a)*size*extension];
+      const wing=(side,base)=>[x+Math.cos(a+side*.4)*size*extension*base,
+        y+size*(h-.002),z+Math.sin(a+side*.4)*size*extension*base];
+      const left=wing(-1,.68),right=wing(1,.74);
+      const colour=tints[Math.floor(level/2)];
+      const leaf=.83+.22*(.5+.5*Math.sin(limb*71+phase+level));
+      mesh.tri(centre,tip,right,colour,leaf*.79);
+      mesh.tri(centre,left,tip,colour,leaf*.79);
+      mesh.tri(top,right,tip,colour,leaf);
+      mesh.tri(top,tip,left,colour,leaf);
+      if(level<4){
+        const offset=(limb%2-.5)*.42;
+        const toe=[x+Math.cos(a+offset)*size*extension*.97,y+size*(h-.109),z+Math.sin(a+offset)*size*extension*.97];
+        mesh.tri(left,toe,tip,colour,leaf*.94);
+        mesh.tri(tip,toe,right,colour,leaf*.88);
+      }
+    }
+  }
+}
+
 export function makeTrack(track) {
   let seed=track.seed, length=0;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -159,9 +191,10 @@ export function makeTrack(track) {
       const size=2.9+rand()*10;
       obstacles.push({x,z,radius:size*.045});
       mesh.cylinder([x,base,z],[x,base+size*.75,z],size*.045,size*.02,0x514333,6);
-      for(let tier=0;tier<3;tier++){
-        const green=[0x314a36,0x385743,0x476444][Math.floor(rand()*3)];
-        mesh.cylinder([x,base+size*(.24+tier*.18),z],[x,base+size*(.68+tier*.16),z],size*(.235-tier*.051),0,green,7);
+      const tints=Array.from({length:3},()=>[0x293f2b,0x344b2e,0x3e5433][Math.floor(rand()*3)]);
+      if(track.id==='forest'&&dist<37) pineBranches(mesh,x,base,z,size,tints);
+      else for(let tier=0;tier<3;tier++){
+        mesh.cylinder([x,base+size*(.24+tier*.18),z],[x,base+size*(.68+tier*.16),z],size*(.235-tier*.051),0,tints[tier],7);
       }
     }
   }
@@ -252,6 +285,104 @@ function signText(mesh,text,x,y,z,yaw,pixel){
     }
   }
 }
+function addTrailVegetation(mesh,points,height,half,obstacles){
+  let state=1732429;
+  const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  const needles=[0x36452a,0x48563a,0x627047,0x666a3e,0x88865a];
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    for(const side of [-1,1]){
+      const verge=.68+1.63*random();
+      for(let f=0;f<6;f++){
+        const along=(random()-.5)*2.9, off=side*(half+verge+random()*.72);
+        const x=p.x+p.dz*off+p.dx*along,z=p.z-p.dx*off+p.dz*along;
+        const ground=height(x,z)+.014;
+        const n=needles[Math.floor(random()*needles.length)], h=.06+random()*.22;
+        for(let l=0;l<3;l++){
+          const a=random()*Math.PI*2, ux=Math.cos(a)*h, uz=Math.sin(a)*h;
+          mesh.tri([x-uz*.14,ground,z+ux*.14],[x+uz*.14,ground,z-ux*.14],
+            [x+ux*.7,ground+h,z+uz*.7],n,.80+random()*.26);
+        }
+      }
+      if(i%7!==0) continue;
+      const off=side*(half+2.1+random()*6.5);
+      const x=p.x+p.dz*off,z=p.z-p.dx*off;
+      const ground=height(x,z)+.02;
+      if(obstacles.some(o=>Math.hypot(o.x-x,o.z-z)<o.radius+.23)) continue;
+      const size=.34+random()*.45, turn=random()*Math.PI*2;
+      for(let limb=0;limb<5;limb++){
+        const angle=turn+limb*Math.PI*.4;
+        const dx=Math.sin(angle),dz=Math.cos(angle);
+        const centre=t=>[x+dx*t*size,ground+size*(.07+Math.sin(t*Math.PI*.66)*.47),z+dz*t*size];
+        for(let j=1;j<5;j++){
+          const t=j/5, from=centre(t-.13), to=centre(t+.07);
+          for(const sign of [-1,1]){
+            const span=sign*size*(.25-.16*t);
+            mesh.tri(from,to,[from[0]+dz*span+dx*size*.12,from[1]-.03,from[2]-dx*span+dz*size*.12],j%2?0x465a30:0x586c3c);
+          }
+        }
+      }
+    }
+  }
+  // Break up the distant silhouette with clusters of inexpensive tree cards.
+  const anchor=[[-64,106],[102,71],[42,102],[-125,-30],[108,-108],[3,-141]];
+  for(const [cx,cz] of anchor){
+    for(let j=0;j<42;j++){
+      const x=cx+(random()-.5)*48,z=cz+(random()-.5)*44;
+      if(points.some(p=>Math.hypot(p.x-x,p.z-z)<23)) continue;
+      const h=4.3+random()*8, ground=height(x,z), radius=h*(.13+random()*.065);
+      const palette=[0x2d3c2c,0x354534,0x344932,0x344735];
+      const c=palette[Math.floor(random()*palette.length)];
+      for(let orient=0;orient<3;orient++){
+        const angle=orient*Math.PI/3, dx=Math.cos(angle)*radius,dz=Math.sin(angle)*radius;
+        const tip=[x,ground+h,z];
+        for(const tier of [.29,.45,.61]){
+          const width=1.2-tier;
+          mesh.tri([x-dx*width,ground+tier*h,z-dz*width],tip,[x+dx*width,ground+tier*h,z+dz*width],c,.89+tier*.22);
+        }
+      }
+    }
+  }
+}
+
+function finishMarshalShed(mesh,x,y,z,yaw){
+  const local=(u,v,h)=>[x+Math.cos(yaw)*u+Math.sin(yaw)*v,y+h,z-Math.sin(yaw)*u+Math.cos(yaw)*v];
+  const box=(u,v,h,w,d,t,c)=>mesh.box(...local(u,v,h),w,t,d,c,yaw);
+  for(let i=0;i<17;i++){
+    const h=.15+i*.126;
+    const stain=[0x514537,0x64523e,0x705c43,0x574738][i%4];
+    box(1.755,0,h,.037,4.58,.119,stain);
+    box(-1.755,0,h,.037,4.58,.119,stain);
+    box(0,2.307,h,3.51,.037,.119,stain);
+  }
+  box(-1.791,0,1.10,.075,1.17,1.88,0x342d22);
+  box(-1.834,.36,1.06,.044,.115,.046,0xa69671);
+  box(-1.795,1.43,1.51,.054,.91,.58,0x353b2e);
+  box(-1.826,1.43,1.53,.012,.77,.49,0x506464);
+  box(-1.842,1.43,1.53,.020,.024,.49,0x3d3b32);
+  for(const u of [-1.75,1.75]) for(const v of [-2.28,2.28]) box(u,v,1.1,.094,.094,2.27,0x39362c);
+  const roof=0x373b35;
+  for(const side of [-1,1]){
+    mesh.quad(local(0,-2.51,2.82),local(0,2.51,2.82),local(side*1.99,2.51,2.45),local(side*1.99,-2.51,2.45),roof);
+    for(let panel=0;panel<10;panel++){
+      const v=-2.45+panel*.54;
+      mesh.cylinder(local(0,v,2.835),local(side*1.99,v,2.466),.016,.015,0x50534a,4);
+    }
+  }
+  for(const v of [-2.31,2.31]){
+    mesh.tri(local(-1.76,v,2.48),local(1.76,v,2.48),local(0,v,2.80),0x62513d);
+  }
+  // A wood pile and crate by the shelter, outside the competitive course.
+  for(let row=0;row<3;row++) for(let j=0;j<4-row;j++){
+    const u=1.4+j*.27+row*.125, h=.12+row*.184;
+    const a=local(u,2.59,h),b=local(u,3.37,h),r=.096+.008*((j+row)%3);
+    mesh.cylinder(a,b,r,r*.85,0x594934,8);
+    mesh.cylinder(local(u,3.368,h),local(u,3.373,h),r*.82,r*.80,0x9b835b,8);
+  }
+  box(-.78,2.60,.258,.63,.53,.49,0x786246);
+  for(const u of [-1.02,-.54]) box(u,2.335,.255,.053,.038,.48,0x584931);
+}
+
 function dressWoodland(mesh,points,gates,obstacles,edge,rand,half,height){
   const start=gates[0], yaw=Math.atan2(start.dx,start.dz);
   signText(mesh,'WOODLAND',start.x-start.dx*.164,height(start.x,start.z)+4.06,start.z-start.dz*.164,yaw,.088);
@@ -280,7 +411,8 @@ function dressWoodland(mesh,points,gates,obstacles,edge,rand,half,height){
   mesh.box(x,y+1.12,z,3.5,2.5,4.6,0x62513a,yawShed);
   mesh.box(x,y+2.39,z,3.85,.23,4.95,0x333b34,yawShed);
   const dx=Math.cos(yawShed),dz=-Math.sin(yawShed);
-  mesh.box(x-dx*1.77,y+1.09,z-dz*1.77,.075,1.82,1.05,0x44372a,yawShed);
+  finishMarshalShed(mesh,x,y,z,yawShed);
+  addTrailVegetation(mesh,points,height,half,obstacles);
   for(let u=-1.35;u<=1.35;u+=.90) for(let v=-1.9;v<=1.9;v+=.85){
     obstacles.push({x:x+dx*u+p.dx*v,z:z+dz*u+p.dz*v,radius:.57});
   }

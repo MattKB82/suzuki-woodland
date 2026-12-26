@@ -1,18 +1,21 @@
 import {Renderer,Mesh,colour,pose,mix,clamp} from './render.js?v=100';
 import {fitViewport} from './viewport.js?v=100';
-import {tracks,makeTrack} from './tracks.js?v=100';
-import {vehicles,buildVehicle} from './vehicles.js?v=100';
+import {tracks as fullTracks,makeTrack} from './tracks.js?v=real11';
+import {vehicles,buildVehicle} from './vehicles.js?v=real11';
 import {RideSound} from './sound.js?v=104';
-import {Leaderboard,riderName} from './leaderboard.js?v=100';
+import {Leaderboard,riderName} from './leaderboard.js?v=real1';
 import {TouchRide,protectRideSurface} from './touch.js?v=100';
 import {buildCrashRider,startCrash,stepCrash,drawCrashRider,CRASH_SECONDS} from './crash.js?v=100';
 import {buildSpectators,moveSpectators,drawSpectators} from './spectators.js?v=100';
 import {spawn,stepRide,LapTimer,TrackLimits,angle,recoveryPoint,RESET_PENALTY,CUT_PENALTY} from './physics.js?v=100';
 import {makeSuspension,stepSuspension} from './suspension.js?v=100';
 import {makeCones,stepCones,buildConeMarkers,drawCones,CONE_PENALTY} from './cones.js?v=100';
-import {buildClouds} from './sky.js?v=100';
+import {buildClouds} from './sky.js?v=real1';
 import {RaceController,actions,buttonName,navigateMenu} from './controller.js?v=100';
 
+import {RealRenderer,makeWoodlandWater} from './real-renderer.js?v=real11';
+
+const tracks=fullTracks.filter(track=>track.id==='forest');
 const el=id=>document.getElementById(id);
 fitViewport(document.documentElement);
 const bikeSelect=el('vehicles');
@@ -50,7 +53,16 @@ const time=t=>Number.isFinite(t)&&t>=0?(() => {
   return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 })():'—';
 
-let renderer,circuit,trackMesh,cloudMesh,vehicleMesh,shadow,rider,timer;
+let renderer,circuit,trackMesh,cloudMesh,vehicleMesh,shadow,rider,timer,water;
+let realGraphics=false;
+const graphicsSelect=el('graphics-quality');
+try{graphicsSelect.value=localStorage.getItem('serious-fun-real-graphics')==='high'?'high':'phone'}catch{}
+graphicsSelect.addEventListener('change',()=>{
+  if(!realGraphics) return;
+  renderer.setPreset(graphicsSelect.value);
+  try{localStorage.setItem('serious-fun-real-graphics',graphicsSelect.value)}catch{}
+  if(screen==='paused') render(performance.now(),0);
+});
 let trackIndex=0, vehicleIndex=0, screen='garage', firstPerson=false;
 protectRideSurface(el('game-viewport'),()=>screen==='riding');
 let noticeUntil=0, cameraYaw=0, eye, off=false;
@@ -141,9 +153,15 @@ const showNotice=(message,seconds=2.2)=>{
 };
 function buildCircuit() {
   renderer.dispose(trackMesh);
+  if(water){renderer.dispose(water.surface);renderer.dispose(water.bank);water=null;}
   circuit=makeTrack(track());
   cones=isConeCourse()?makeCones(circuit.gates):[];
-  trackMesh=renderer.upload(circuit.mesh);
+  trackMesh=renderer.upload(circuit.mesh,2);
+  if(realGraphics){
+    const pond=makeWoodlandWater(track(),circuit);
+    if(pond) water={...pond,surface:renderer.upload(pond.surface,3),bank:renderer.upload(pond.bank,2)};
+  }
+  circuit.mesh.data.length=0;
   trackSelect.value=String(trackIndex);
   el('circuit-meta').textContent=track().surface+' · '+Math.round(circuit.length)+' m · '+(circuit.gates.length-1)+' checkpoints';
   el('start-label').textContent=isConeCourse()?'Start Cone Challenge':'Start Time Trial';
@@ -180,7 +198,7 @@ function updateGarageScores(){
   el('garage-best').textContent=displayMs(board.personal(name,vehicle().id));
   el('overall-best').textContent=displayMs(board.overall(vehicle().id));
   el('overall-label').textContent=board.shared===null?'DEVICE BEST':'OVERALL BEST';
-  el('garage-board-status').textContent=board.shared===null?'Shared scores unavailable · device scores shown':'Shared leaderboard connected';
+  el('garage-board-status').textContent='Experimental lap times are saved on this device';
 }
 const boardTrackButtons=tracks.map((course,index)=>{
   const button=document.createElement('button');
@@ -210,7 +228,7 @@ function renderBoard(){
   el('board-previous').setAttribute('aria-pressed',String(showPrevious));
   boardTrackButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===boardTrack)));
   boardButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===boardBike)));
-  boardStatus.textContent=board.shared===null?'Shared scores unavailable · device scores shown':'Shared leaderboard · fastest lap per rider';
+  boardStatus.textContent='Device standings · fastest lap per rider';
   if(showPrevious) boardStatus.textContent='Previous layout · '+boardStatus.textContent;
   el('board-personal').textContent='Your best · '+displayMs(board.personal(riderName(nameField.value),bike.id));
   const body=el('board-rows');
@@ -596,11 +614,11 @@ function tick(control,dt){
     const row={bike:vehicle().id,name:riderDisplay,ms:Math.round(result.time*1000)};
     const board=boards[trackIndex], raceTimer=timer;
     const status=el('submit-status');
-    status.textContent='Lap saved · syncing score…';
+    status.textContent='Saving lap…';
     board.submit(row).then(outcome=>{
       if(timer===raceTimer){
         status.textContent=outcome==='shared'?'Lap synced to the leaderboard.':
-          outcome==='device'?'Lap saved on this device · sync pending.':'Lap kept for this session · sync pending.';
+          outcome==='device'?'Lap saved on this device.':'Lap kept for this session.';
       }
       updateGarageScores();
       if(boardDialog.open) renderBoard();
@@ -658,6 +676,7 @@ function renderPreview(now){
   renderer.begin(camera,[0,.91,0],.71,colour(0x96acc1));
   renderer.draw(shadow,pose(0,.012,0));
   vehicleMesh.draw(pose(),0,0,true,null);
+  renderer.end?.();
 }
 function render(now,dt,behind=false){
   if(screen==='garage'){
@@ -689,9 +708,10 @@ function render(now,dt,behind=false){
     cam=eye;
     cam[1]=Math.max(cam[1],track().height(cam[0],cam[2])+1.35);
   } else eye=null;
-  renderer.begin(cam,target,fov,colour(track().sky),cockpit?s.lean*.24:0);
-  renderer.draw(cloudMesh);
+  renderer.begin(cam,target,fov,colour(track().sky),cockpit?s.lean*.24:0,{focus:[s.x,ground,s.z],water});
+  if(!realGraphics) renderer.draw(cloudMesh);
   renderer.draw(trackMesh);
+  if(water){renderer.draw(water.bank);renderer.draw(water.surface);}
   drawSpectators(renderer,peopleMesh,circuit.spectators,s,track().height,now);
   if(isConeCourse()) drawCones(renderer,coneMarkers,cones,circuit.gates[timer.expected]);
   renderer.draw(shadow,pose(s.x,ground+.019,s.z,s.yaw,s.pitch));
@@ -699,6 +719,7 @@ function render(now,dt,behind=false){
   const roll=crash?mix(s.lean,crash.side*1.42,fall):s.lean;
   vehicleMesh.draw(pose(s.x,rideY+fall*.19,s.z,s.yaw,s.pitch,roll),s.steer*.3,s.spin,!cockpit&&!crash,movement);
   if(crash) drawCrashRider(renderer,crashMesh,crash,s.yaw);
+  renderer.end?.();
 }
 let last=0, accumulator=0;
 const fixed=1/120;
@@ -729,14 +750,26 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 try{
-  renderer=new Renderer(el('world'));
+  try{
+    renderer=new RealRenderer(el('world'));
+    renderer.setPreset(graphicsSelect.value);
+    renderer.validate();
+    realGraphics=true;
+  }catch(error){
+    console.warn('Enhanced graphics unavailable:',error);
+    renderer?.canvas.remove();
+    renderer=new Renderer(el('world'));
+    graphicsSelect.disabled=true;
+    el('graphics-status').textContent='Standard renderer active. Enhanced graphics are unavailable on this browser.';
+    el('graphics-warning').hidden=false;
+  }
   const shadowShape=new Mesh();
   for(let i=0;i<24;i++){
     const point=k=>[Math.sin(k*Math.PI/12)*.63,0,Math.cos(k*Math.PI/12)*1.12];
     shadowShape.tri([0,0,0],point(i),point(i+1),0x32342e);
   }
-  shadow=renderer.upload(shadowShape);
-  cloudMesh=buildClouds(renderer);
+  shadow=renderer.upload(shadowShape,4);
+  if(!realGraphics) cloudMesh=buildClouds(renderer);
   peopleMesh=buildSpectators(renderer);
   coneMarkers=buildConeMarkers(renderer);
   buildCircuit();selectVehicle(0);

@@ -417,3 +417,8 @@ button:disabled {opacity:.5;cursor:default}
   #garage #vehicle-note {margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #garage .course-picker .circuit-meta {line-height:1.1;font-size:.65rem}
 }
+
+#graphics-quality {padding:4px 8px;border:1px solid #688495;border-radius:5px;background:#162737}
+#graphics-quality[data-gamepad-editing] {outline:2px solid #ffd56a}
+.graphics-label {display:block;margin-block:3px}
+#graphics-warning {font-size:.72rem;color:#ffe0a8;margin-top:4px}
