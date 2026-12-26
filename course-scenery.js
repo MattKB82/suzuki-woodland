@@ -153,9 +153,21 @@ function paddock(mesh){
   }
 }
 
+function japan(mesh,track,points,rng){
+  // River follows the sketch, bending west below the inner crossing.
+  const river=[[ -8,-150],[-8,-55],[-12,-17],[-19,4],[-55,5],[-150,5]];
+  for(let i=1;i<river.length;i++){const [x,z]=river[i-1],[xx,zz]=river[i],d=Math.hypot(xx-x,zz-z),nx=(zz-z)/d*3.2,nz=-(xx-x)/d*3.2;mesh.quad([x+nx,.04,z+nz],[xx+nx,.04,zz+nz],[xx-nx,.04,zz-nz],[x-nx,.04,z-nz],0x497e9a);}
+  for(const z of [-87,-38])for(const side of [-1,1])for(let x=-17;x<=1;x+=1){const y=track.height(x,z+side*5.3);mesh.box(x,y+.27,z+side*5.3,1.02,.55,.45,0x8b8880);}
+  for(let i=8;i<points.length;i+=17){const p=points[i],side=i%2?1:-1,off=track.width/2+4+rng()*4,x=p.x+p.dz*off*side,z=p.z-p.dx*off*side;if(clearance(points,x,z)<7)continue;const y=track.height(x,z);mesh.cylinder([x,y,z],[x,y+3.6,z],.24,.13,0x57433a,6);for(let j=0;j<5;j++){const a=j*1.256;mesh.ellipsoid(x+Math.cos(a)*1.5,y+3.5+rng(),z+Math.sin(a)*1.5,1.8,1.25,1.7,j%2?0xe9a5bd:0xf4c7d5,8,4);}}
+  for(const i of [70,240,480]){const p=points[i],yaw=Math.atan2(p.dx,p.dz);for(const side of [-1,1]){const x=p.x+p.dz*side*5.8,z=p.z-p.dx*side*5.8;mesh.box(x,track.height(x,z)+2.6,z,.42,5.2,.42,0xa72e22,yaw);}const y=track.height(p.x,p.z);mesh.box(p.x,y+4.6,p.z,13,.36,.45,0xc43c27,yaw);mesh.box(p.x,y+5.3,p.z,14,.45,.72,0x502a28,yaw);}
+  for(const [x,z] of [[80,48],[83,20],[82,-15],[-120,-55],[8,95]]){if(clearance(points,x,z)<10)continue;const y=track.height(x,z);mesh.box(x,y+2,z,8,4,6,0xe5d9bd);for(let j=0;j<5;j++)mesh.box(x,y+4+j*.35,z,9-j*1.3,.45,7-j*.9,0x45464a);for(const dx of [-2,2])mesh.box(x+dx,y+1.8,z-3.02,1.5,2,.08,0x624d39);}
+}
+function lanes(mesh,track,points,rng){for(let i=10;i<points.length-10;i+=5){const p=points[i];for(const side of [-1,1]){const x=p.x+p.dz*side*5,z=p.z-p.dx*side*5;if(clearance(points,x,z)<4.4)continue;const y=track.height(x,z);mesh.ellipsoid(x,y+.65,z,1.2,.8,1.1,0x425c32,7,3);if(i%3===0)mesh.box(x,y+.35,z,.8,.7,1.3,0x77776b,Math.atan2(p.dx,p.dz));}if(i%4===0){const x=p.x+p.dz*.9,z=p.z-p.dx*.9;mesh.ellipsoid(x,track.height(x,z)+.16,z,.65,.035,1.2,0x514b39,8,3);}}}
 export function decorateCourse(mesh,track,points){
   const rng=randomFor(track.seed+18531);
-  if(track.id==='highland') moorland(mesh,track,points,rng);
+  if(track.id==='hamamatsu') japan(mesh,track,points,rng);
+  else if(track.open) lanes(mesh,track,points,rng);
+  else if(track.id==='highland') moorland(mesh,track,points,rng);
   else if(track.id==='quarry') rockBanks(mesh,track,points,rng);
   else if(track.id==='mud') wetland(mesh,track,points,rng);
   else if(track.id==='cones') paddock(mesh);

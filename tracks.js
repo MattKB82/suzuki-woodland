@@ -1,5 +1,5 @@
 import {Mesh, mix, clamp} from './render.js?v=100';
-import {decorateCourse} from './course-scenery.js?v=105';
+import {decorateCourse} from './course-scenery.js?v=110';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
 function woodlandTakeoff(ax,az,bx,bz){
@@ -26,14 +26,20 @@ export const tracks = [
   {id:'quarry',name:'The Quarry',scoreId:'quarry-v2',surface:'Dirt',note:'Rock-cut switchbacks, steep climbs and three jump crests.',width:10,grip:.69,road:0xaa7450,ground:0x86694d,sky:0xd8beb0,seed:64,shape:[[0,-104],[-58,-84],[-102,-37],[-81,2],[-104,49],[-58,87],[-2,80],[35,33],[4,8],[18,-19],[66,-4],[101,-39],[84,-86]],height:quarryHeight,takeoff:quarryTakeoff,launchBoost:.15},
   {id:'mud',name:'Mud Valley',surface:'Mud',note:'Deep ruts and slippery turns on a lowland loop.',width:9,grip:.54,road:0x584237,ground:0x596540,sky:0xaebbb1,seed:47,shape:[[0,-79],[-51,-77],[-69,-36],[-91,-7],[-65,39],[-16,32],[5,70],[52,79],[81,46],[65,12],[82,-22],[39,-38],[36,-74]],height:(x,z)=>2*Math.sin(x/26)+2.6*Math.cos(z/25)+1.3*Math.sin((x-z)/16)},
   {id:'cones',name:'Cone Challenge Beta',scoreId:'cones-v2',surface:'Tarmac',note:'Follow the 20 paired cone gates through a flat tarmac slalom.',width:11,grip:1,road:0x414650,ground:0x555a60,sky:0xabc4d5,seed:32,shape:[[0,-34],[-37,-32],[-54,-16],[-52,17],[-34,35],[0,36],[35,35],[53,15],[52,-17],[33,-34]],height:()=>0},
+  {id:'hamamatsu',name:'Hamamatsu',surface:'Tarmac / Gravel',note:'Cherry blossoms, village roads and two stone bridge jumps.',width:10,grip:.84,road:0x8e7962,ground:0x657b49,sky:0xb4cbdc,seed:112,shape:[[0,-88],[-44,-84],[-76,-66],[-99,-40],[-104,-17],[-94,1],[-72,5],[-62,-12],[-55,-34],[-18,-38],[15,-37],[34,-29],[42,5],[40,29],[23,43],[-30,43],[-69,41],[-83,49],[-82,64],[-60,72],[-12,70],[4,65],[24,76],[39,65],[57,54],[65,27],[65,-9],[59,-43],[46,-64],[27,-65],[24,-86]],height:hamHeight,takeoff:hamJump,launchBoost:.10},
+  {id:'greenlane',name:'Green Lane – Beta',open:true,surface:'Mud / Dirt',note:'Point-to-point British woodland trail. Cross every checkpoint to finish.',width:6,grip:.66,road:0x77634b,ground:0x4d6337,sky:0xa9c3c5,seed:113,shape:[[-108,-95],[-92,-72],[-55,-64],[-39,-42],[-65,-20],[-53,4],[-12,12],[10,-8],[42,-3],[58,23],[35,46],[48,68],[88,78],[108,100]],height:(x,z)=>2.4*Math.sin(x/23)+3.2*Math.cos(z/27)+.22*Math.sin(x*.7+z*.45)},
+
 ];
 
+function hamHeight(x,z){return 2.5*Math.exp(-(((x+8)/8)**2))*(Math.exp(-(((z+87)/10)**2))+Math.exp(-(((z+38)/10)**2)));}
+function hamJump(ax,az,bx,bz){return ((ax<-8&&bx>=-8)||(ax>-8&&bx<=-8))&& (Math.abs(bz+87)<7||Math.abs(bz+38)<7);}
 function spline(a,b,c,d,t) {
   return b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(-a+3*b-3*c+d)));
 }
-function point(t,shape) {
+function point(t,shape,open=false) {
+  if(open) t=Math.min(shape.length-1-.000001,Math.max(0,t));
   const n=shape.length, i=Math.floor(t), k=t-i;
-  return [0,1].map(axis=>spline(...[-1,0,1,2].map(j=>shape[(i+j+n)%n][axis]),k));
+  return [0,1].map(axis=>spline(...[-1,0,1,2].map(j=>shape[open?Math.max(0,Math.min(n-1,i+j)):(i+j+n)%n][axis]),k));
 }
 function smoothRise(distance){
   return Math.max(0,1-distance*distance)**2;
@@ -71,6 +77,7 @@ export function nearest(points,x,z) {
   }
   const near=points[index], next=points[(index+1)%points.length], prev=points[(index+points.length-1)%points.length];
   const ahead=(x-near.x)*near.dx+(z-near.z)*near.dz>=0;
+  if(points.open&&((index===0&&!ahead)||(index===points.length-1&&ahead))) return {index,distance:Math.hypot(x-near.x,z-near.z),near,progress:near.s};
   const a=ahead?near:prev, b=ahead?next:near, dx=b.x-a.x, dz=b.z-a.z;
   const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
   return {index, distance:Math.hypot(x-a.x-dx*t,z-a.z-dz*t),near,progress:a.s+Math.hypot(dx,dz)*t};
@@ -109,19 +116,21 @@ function pineBranches(mesh,x,y,z,size,tints){
 
 export function courseLayout(track) {
   let length=0;
-  const samples=track.shape.length*21;
+  const samples=(track.shape.length-(track.open?1:0))*21+(track.open?1:0);
   const points=Array.from({length:samples},(_,i)=>{
-    const t=i/21,[x,z]=point(t,track.shape),[nx,nz]=point(t+.006,track.shape);
+    const t=i/21,[x,z]=point(t,track.shape,track.open),[nx,nz]=point(t+.006,track.shape,track.open);
     const norm=Math.hypot(nx-x,nz-z);
+    if(!norm&&track.open){const [px,pz]=point(t-.006,track.shape,true);return {x,z,dx:(x-px)/Math.hypot(x-px,z-pz),dz:(z-pz)/Math.hypot(x-px,z-pz),s:0};}
     return {x,z,dx:(nx-x)/norm,dz:(nz-z)/norm,s:0};
   });
+  points.open=!!track.open;
   for(let i=0;i<samples;i++){
     const a=points[i], b=points[(i+1)%samples];
-    a.s=length; length+=Math.hypot(a.x-b.x,a.z-b.z);
+    a.s=length; if(track.open&&i===samples-1) break; length+=Math.hypot(a.x-b.x,a.z-b.z);
   }
   const cones=track.id==='cones';
-  const count=cones?21:8;
-  const centers=Array.from({length:count},(_,k)=>points.find(p=>p.s>=length*k/count));
+  const count=cones?21:track.open?10:track.id==='hamamatsu'?12:8;
+  const centers=Array.from({length:count},(_,k)=>points.find(p=>p.s>=length*k/(track.open?count-1:count))??points.at(-1));
   const gates=cones?centers.map((p,i)=>{
     if(i===0) return p;
     const side=i%2?1:-1;
@@ -171,9 +180,9 @@ export function makeTrack(track,layout=courseLayout(track)){
   };
   const strip=(a,b,l,r,h,colour,shade=1)=>mesh.quad(edge(a,l,h),edge(b,l,h),edge(b,r,h),edge(a,r,h),colour,shade);
   const half=track.width/2;
-  for(let i=0;i<samples;i++){
+  for(let i=0;i<samples-(track.open?1:0);i++){
     const a=points[i],b=points[(i+1)%samples];
-    for(let j=0;j<8;j++) strip(a,b,mix(-half,half,j/8),mix(-half,half,(j+1)/8),.15,track.road,.97+rand()*.05);
+    for(let j=0;j<8;j++) strip(a,b,mix(-half,half,j/8),mix(-half,half,(j+1)/8),.15,track.id==='hamamatsu'&&a.z>0?0x45494c:track.road,.97+rand()*.05);
     for(const sign of [-1,1]) {
       const edgeOffset=half*sign;
       strip(a,b,edgeOffset+sign*.06,edgeOffset+sign*.65,.128,0x786d50,.89+rand()*.19);
@@ -181,7 +190,7 @@ export function makeTrack(track,layout=courseLayout(track)){
       if(track.surface==='Tarmac') strip(a,b,edgeOffset-sign*.36,edgeOffset-sign*.23,.165,0xe3e3d7);
 
     }
-    if(i===0||i===samples-1){
+    if(i===0||i===samples-1-(track.open?1:0)){
       const center=i===0?{...a,x:mix(a.x,b.x,.25),z:mix(a.z,b.z,.25)}:{...b,x:mix(a.x,b.x,.75),z:mix(a.z,b.z,.75)};
       for(let k=0;k<18;k++) strip(i===0?a:center,i===0?center:b,mix(-half,half,k/18),mix(-half,half,(k+1)/18),.24,(k+i)%2===0?0xf0f3f4:0x20232a);
     }
@@ -200,7 +209,7 @@ export function makeTrack(track,layout=courseLayout(track)){
       obstacles.push({x,z,radius:size*.045});
       mesh.cylinder([x,base,z],[x,base+size*.75,z],size*.045,size*.02,0x514333,6);
       const tints=Array.from({length:3},()=>[0x293f2b,0x344b2e,0x3e5433][Math.floor(rand()*3)]);
-      if((track.id==='forest'||track.id==='mud')&&dist<37) pineBranches(mesh,x,base,z,size,tints);
+      if((track.id==='forest'||track.id==='mud'||track.open)&&dist<37) pineBranches(mesh,x,base,z,size,tints);
       else for(let tier=0;tier<3;tier++){
         mesh.cylinder([x,base+size*(.24+tier*.18),z],[x,base+size*(.68+tier*.16),z],size*(.235-tier*.051),0,tints[tier],7);
       }

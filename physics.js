@@ -1,5 +1,5 @@
 import {clamp, mix} from './render.js?v=100';
-import {nearest} from './tracks.js?v=100';
+import {nearest} from './tracks.js?v=110';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
@@ -19,7 +19,8 @@ export function recoveryPoint(circuit,timer,rider){
   const index=points.indexOf(gates[cleared].base??gates[cleared]);
   const direction=timer.start===null?-1:1;
   const step=timer.start===null?3:2;
-  return points[(index+direction*step+points.length)%points.length];
+  if(points.open&&timer.start===null){const p=points[0];return {...p,x:p.x-p.dx*5,z:p.z-p.dz*5};}
+  return points[points.open?Math.min(points.length-1,index+step):(index+direction*step+points.length)%points.length];
 }
 
 function blocksMovement(s,nextX,nextZ,oldYaw,vehicle,obstacles){
@@ -99,7 +100,7 @@ export function stepRide(s,control,v,track,circuit,dt){
   const off=position.distance>track.width/2;
   const fromX=s.x,fromZ=s.z;
   const floating=s.airborne;
-  const grip=off?.31:track.grip*(track.surface==='Tarmac'?v.road:v.dirt);
+  const grip=off?.31:(track.id==='hamamatsu'&&position.near.z>0?1:track.grip)*(track.surface==='Tarmac'||track.id==='hamamatsu'&&position.near.z>0?v.road:v.dirt);
   const top=v.max*(off?.29:(.72+.28*Math.min(1,grip)));
   const ratio=Math.max(0,s.speed)/top;
   const throttle=control.throttle>.06?control.throttle:0;
@@ -163,8 +164,8 @@ function gateCrossing(gate,width,a,b){
 }
 
 export class LapTimer {
-  constructor(gates,width,resetOnMiss=false) {
-    this.resetOnMiss=resetOnMiss;
+  constructor(gates,width,resetOnMiss=false,open=false) {
+    this.resetOnMiss=resetOnMiss; this.open=open; this.finished=false;
     this.gates=gates;
     this.width=width;
     this.expected=0;
@@ -184,6 +185,7 @@ export class LapTimer {
     return true;
   }
   tick(a,b,dt){
+    if(this.finished)return null;
     this.elapsed+=dt;
     const crossings=this.gates.flatMap((g,index)=>{
       if(this.start===null&&index!==0) return [];
@@ -214,6 +216,7 @@ export class LapTimer {
         this.invalidReason='';
       }else if(!this.invalid){
         if(index===this.expected){
+          if(this.open&&index===this.gates.length-1){this.last=at-this.start+this.penalty;this.finished=true;this.laps++;return {type:'lap',time:this.last};}
           this.expected=(this.expected+1)%this.gates.length;
           event={type:'gate'};
         }else {
@@ -224,5 +227,5 @@ export class LapTimer {
     }
     return event;
   }
-  get current(){return this.start===null?null:this.elapsed-this.start+this.penalty}
+  get current(){return this.finished?this.last:this.start===null?null:this.elapsed-this.start+this.penalty}
 }
