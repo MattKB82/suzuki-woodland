@@ -268,8 +268,18 @@ export function makeTrack(track,layout=courseLayout(track)){
         if(obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.radius+.34)) continue;
         if(nearest(points,px,pz).distance<half+1.75) continue;
         if(spectators.some(person=>Math.hypot(px-person.x,pz-person.z)<.74)) continue;
-        spectators.push({x:px,z:pz,dx:p.dz*side,dz:-p.dx*side,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+count*.7,outfit:(i*3+count+(side>0?2:0))%6});
-        if(++count===3) break;
+        const n=nearest(points,px,pz).near;
+        const sign=Math.sign((px-n.x)*n.dz-(pz-n.z)*n.dx)||side;
+        const dx=n.dz*sign,dz=-n.dx*sign;
+        const startDistance=nearest(points,px,pz).distance;
+        let maxRetreat=0;
+        for(let d=.25;d<=3.25;d+=.25){
+          const tx=px+dx*d,tz=pz+dz*d;
+          if(nearest(points,tx,tz).distance<startDistance+d*.25 || obstacles.some(o=>Math.hypot(tx-o.x,tz-o.z)<o.radius+.3)) break;
+          maxRetreat=d;
+        }
+        spectators.push({maxRetreat,x:px,z:pz,dx,dz,yaw:Math.atan2(-p.dz*side,p.dx*side),seed:i+count*.7,outfit:(i*3+count+(side>0?2:0))%6});
+        if(++count===6) break;
       }
     }
   }

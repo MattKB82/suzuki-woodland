@@ -1,24 +1,19 @@
-// Keep the game in the visible part of the page after rotation, browser chrome
-// changes, or a visual-viewport pan. CSS handles the device's safe-area insets.
+// CSS dynamic viewport is authoritative; avoid stale visualViewport dimensions on iOS rotation.
 export function fitViewport(root){
-  const visible=globalThis.visualViewport;
-  if(!visible) return;
-  let pending=false;
+  let timers=[];
   function apply(){
-    pending=false;
-    if(visible.width<1||visible.height<1) return;
-    root.style.setProperty('--view-width',Math.floor(visible.width)+'px');
-    root.style.setProperty('--view-height',Math.floor(visible.height)+'px');
-    root.style.setProperty('--view-left',visible.offsetLeft+'px');
-    root.style.setProperty('--view-top',visible.offsetTop+'px');
+    for(const key of ['width','height','left','top']) root.style.removeProperty('--view-'+key);
+    const garage=document.getElementById('garage');
+    if(garage) garage.scrollLeft=0;
   }
-  function queue(){
-    if(pending) return;
-    pending=true;
-    requestAnimationFrame(apply);
+  function settle(){
+    timers.forEach(clearTimeout);
+    apply();
+    timers=[80,250,600].map(ms=>setTimeout(apply,ms));
   }
-  visible.addEventListener('resize',queue,{passive:true});
-  visible.addEventListener('scroll',queue,{passive:true});
-  addEventListener('resize',queue,{passive:true});
+  addEventListener('orientationchange',settle,{passive:true});
+  addEventListener('resize',settle,{passive:true});
+  addEventListener('pageshow',settle,{passive:true});
+  globalThis.visualViewport?.addEventListener('resize',settle,{passive:true});
   apply();
 }

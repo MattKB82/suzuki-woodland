@@ -167,9 +167,10 @@ void main(){
       albedo*=mix(vec3(1.),vec3(.99,.86,.76)*mix(.83,1.16,large.a),road);
     }else if(trackSurface==3){
       wet=road*smoothstep(.38,.68,large.a)*smoothstep(.48,.94,n.y);
-      roughness=mix(roughness,.27,wet);
+      roughness=mix(roughness,.97,wet);
       albedo*=1.-wet*.40;
     }
+    if(world&&!asphalt){ roughness=mix(.96,.99,map.b); wet=0.; }
     float clearCoat=material==0?smoothstep(.50,.78,colour.r)*smoothstep(.28,.51,colour.g)*
       smoothstep(.17,.41,colour.r-colour.b):0.;
     if(material==5) roughness=mix(.27,.48,map.b);
@@ -189,6 +190,7 @@ void main(){
     }
     float hemi=.27+.39*max(0.,n.y);
     float spec=pow(max(0.,dot(n,normalize(view+sun))),mix(92.,8.,roughness))*(1.-roughness)*.51;
+    if(world&&!asphalt) spec*=.08;
     float rim=pow(1.-max(0.,dot(n,view)),3.)*(world?.06:.25);
     float scatter=foliage*pow(max(0.,dot(view,-sun)),2.)*(.38+.62*max(0.,dot(-n,sun)));
     float envFacing=clamp(reflect(-view,n).y,0.,1.);

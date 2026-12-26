@@ -38,19 +38,12 @@ export function moveSpectators(people,rider,dt){
     const danger=threatens(x,z)||threatens(person.x,person.z);
     if(danger){
       person.wait=1.5;
-      if(previous<.05){
-        const length=Math.abs(speed);
-        const acrossX=-vz/length, acrossZ=vx/length;
-        const side=(x-rider.x)*acrossX+(z-rider.z)*acrossZ;
-        const outward=person.dx*acrossX+person.dz*acrossZ;
-        const sign=Math.sign(Math.abs(side)>.25?side:outward)||1;
-        person.escapeX=acrossX*sign;
-        person.escapeZ=acrossZ*sign;
-      }
+      person.escapeX=person.dx;
+      person.escapeZ=person.dz;
     }else{
       person.wait=Math.max(0,(person.wait??0)-dt);
     }
-    const target=person.wait>0?3.1:0;
+    const target=danger?Math.max(previous,person.maxRetreat??3.1):previous;
     person.retreat=previous+(target-previous)*Math.min(1,dt*(danger?6:1.6));
     person.moving=Math.abs(person.retreat-previous)>.003;
   }

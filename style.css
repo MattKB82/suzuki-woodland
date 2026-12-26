@@ -422,3 +422,27 @@ button:disabled {opacity:.5;cursor:default}
 #graphics-quality[data-gamepad-editing] {outline:2px solid #ffd56a}
 .graphics-label {display:block;margin-block:3px}
 #graphics-warning {font-size:.72rem;color:#ffe0a8;margin-top:4px}
+
+/* Rotation-safe viewport and high HUD notifications. */
+#game-viewport {inset:0;width:100%;height:100%;height:100dvh}
+#notice {top:15%;width:48%;font-size:clamp(12px,2.6cqw,24px);line-height:1.15}
+@container game (orientation:landscape) {
+  #notice {top:16%;width:44%;font-size:clamp(12px,4.5cqh,22px)}
+  #garage-content {min-width:0;min-height:0}
+  #garage #tracks,#garage #vehicles,#garage #entry input {font-size:16px}
+  .touch-riding #touch-pads [data-control="gas"] {height:clamp(48px,22cqh,120px)}
+  .touch-riding #touch-pads [data-control="brake"],.touch-riding #touch-pads [data-control="drift"] {height:clamp(38px,14cqh,80px);min-height:0}
+  .touch-riding .pedals {gap:clamp(3px,2cqh,12px)}
+}
+
+/* v10.9: transparent racing information; keep touch controls legible. */
+#hud .glass, #hud #map, #hud .controls {
+  background:transparent; border-color:transparent; box-shadow:none;
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+#hud {text-shadow:0 1px 3px #000,0 0 5px #000,0 1px 1px #000}
+#hud .overline,#hud .splits,#hud #gate,#hud .speed small {color:#f3f7fc}
+#hud .hud-stats .speed {margin-left:auto}
+#hud .hud-stats .drift:has(#slide:empty) {visibility:hidden}
+#hud #checkpoints::-webkit-progress-bar {background:#0005}
+#hud #rpm {background:linear-gradient(90deg,#56a0ff var(--rpm,0%),#0005 0)}

@@ -1,6 +1,6 @@
 import {Mesh,multiply} from './render.js?v=100';
 import {makeMaterialPixels} from './real-textures.js?v=real101';
-import * as s from './real-shaders.js?v=105';
+import * as s from './real-shaders.js?v=108';
 
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const unit=v=>{const length=Math.hypot(...v)||1;return v.map(x=>x/length)};

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Serious.Fun Racing | Suzuki GB</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Serious.Fun Racing</title>
 <meta name="theme-color" content="#101f22">
 <meta name="apple-mobile-web-app-title" content="Serious.Fun Racing">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest?v=108">
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=105">
+<link rel="stylesheet" href="style.css?v=109">
 </head>
 <body>
 <div id="game-viewport">
@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version" id="app-version">v.10.7</span>
+      <span class="version" id="app-version">v.10.9</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -92,7 +92,7 @@
   </div>
   <div class="hud-bottom">
   <div class="hud-stats">
-  <div class="drift glass"><p class="overline">STYLE POINTS</p><strong id="points">0</strong><div id="slide"></div></div>
+  <div class="drift glass"><p class="overline" hidden>STYLE POINTS</p><strong id="points" hidden>0</strong><div id="slide"></div></div>
   <div class="speed glass"><div><strong id="mph">0</strong><small>MPH</small></div><div><strong id="gear">1</strong><small>GEAR</small></div><div id="rpm"></div></div>
   </div>
   <div class="controls">WASD / arrows · Hold brake to reverse · Space drift · C camera · Hold R to reset · F restart · Esc pause</div>
@@ -231,7 +231,7 @@ new MutationObserver(applyUpdate).observe(garage,{attributes:true,attributeFilte
 const launch=checkForUpdates();
 if(launch) await Promise.race([launch,new Promise(resolve=>setTimeout(resolve,700))]);
 if(!replacing){
-  const entry=new URL('./game-v106.js',location.href);
+  const entry=new URL('./game-v109.js',location.href);
   entry.searchParams.set('release',running);
   import(entry.href).catch(error=>{
     const note=document.getElementById('error');
