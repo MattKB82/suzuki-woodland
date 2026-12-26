@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.10.6</span>
+      <span class="version" id="app-version">v.10.7</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -162,11 +162,83 @@
   </section>
 </dialog>
 <script type="module">
-import('./game-v106.js').catch(error=>{
-  const note=document.getElementById('error');
-  note.hidden=false;
-  note.textContent='The game could not load. Refresh the page or upload the complete release.';
-  console.error(error);
-});
+const garage=document.getElementById('garage');
+const displayedVersion=document.getElementById('app-version').textContent.trim();
+const versionNumber=text=>/^v\.(\d+(?:\.\d+)*)$/.exec(text)?.[1]??null;
+const running=versionNumber(displayedVersion);
+let pending=null, replacing=false, activeCheck=null;
+let lastCheck=-Infinity, counter=0;
+
+function isNewer(candidate){
+  if(!candidate||!running) return false;
+  const remote=candidate.split('.').map(Number), local=running.split('.').map(Number);
+  for(let i=0;i<Math.max(remote.length,local.length);i++){
+    const diff=(remote[i]??0)-(local[i]??0);
+    if(diff) return diff>0;
+  }
+  return false;
+}
+
+function applyUpdate(){
+  if(!pending||replacing||garage.hidden||document.hidden) return false;
+  const url=new URL(location.href);
+  // A stale CDN response after one attempt must never cause a reload loop.
+  // Try again on a later foreground event if the host was still publishing.
+  const attempted=Number(url.searchParams.get('_sfr_refresh'));
+  if(url.searchParams.get('_sfr_release')===pending&&Date.now()-attempted<20000) return false;
+  url.searchParams.set('_sfr_release',pending);
+  url.searchParams.set('_sfr_refresh',String(Date.now()));
+  replacing=true;
+  location.replace(url.href);
+  return true;
+}
+
+async function readLatest(){
+  const url=new URL(location.href);
+  url.hash='';
+  url.searchParams.delete('_sfr_refresh');
+  url.searchParams.set('_sfr_check',Date.now()+'-'+(++counter));
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),2600);
+  try{
+    const response=await fetch(url.href,{cache:'no-store',signal:controller.signal});
+    if(!response.ok) return false;
+    const page=new DOMParser().parseFromString(await response.text(),'text/html');
+    const mark=page.querySelector('#app-version,.brand .version');
+    const latest=versionNumber(mark?.textContent.trim()??'');
+    if(isNewer(latest)) pending=latest;
+    return applyUpdate();
+  }catch{
+    // A temporary loss of network must not block the currently loaded game.
+    return false;
+  }finally{clearTimeout(timeout)}
+}
+
+function checkForUpdates(){
+  if(!['http:','https:'].includes(location.protocol)||document.hidden||replacing) return;
+  if(applyUpdate()||activeCheck||Date.now()-lastCheck<2500) return activeCheck;
+  lastCheck=Date.now();
+  activeCheck=readLatest().finally(()=>{activeCheck=null});
+  return activeCheck;
+}
+
+addEventListener('pageshow',checkForUpdates);
+addEventListener('focus',checkForUpdates);
+addEventListener('online',checkForUpdates);
+document.addEventListener('visibilitychange',checkForUpdates);
+new MutationObserver(applyUpdate).observe(garage,{attributes:true,attributeFilter:['hidden']});
+
+const launch=checkForUpdates();
+if(launch) await Promise.race([launch,new Promise(resolve=>setTimeout(resolve,700))]);
+if(!replacing){
+  const entry=new URL('./game-v106.js',location.href);
+  entry.searchParams.set('release',running);
+  import(entry.href).catch(error=>{
+    const note=document.getElementById('error');
+    note.hidden=false;
+    note.textContent='The game could not load. Refresh the page or upload the complete release.';
+    console.error(error);
+  });
+}
 </script>
 </body></html>
