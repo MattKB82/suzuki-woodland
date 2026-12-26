@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Serious-Fun-Real",
-  "short_name": "Fun-Real",
+  "name": "Serious.Fun Racing",
+  "short_name": "Serious.Fun",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

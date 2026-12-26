@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Serious-Fun-Real | Suzuki GB</title>
+<title>Serious.Fun Racing | Suzuki GB</title>
 <meta name="theme-color" content="#101f22">
-<meta name="apple-mobile-web-app-title" content="Serious-Fun-Real">
+<meta name="apple-mobile-web-app-title" content="Serious.Fun Racing">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=real1">
+<link rel="stylesheet" href="style.css?v=105">
 </head>
 <body>
 <div id="game-viewport">
@@ -21,7 +21,7 @@
         <b>SUZUKI</b>
         <img hidden alt="Suzuki" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Suzuki_logo_2025.svg/330px-Suzuki_logo_2025.svg.png" onload="this.previousElementSibling.hidden=true; this.hidden=false">
       </div>
-      <span class="version">v.1.1</span>
+      <span class="version">v.10.5</span>
     </div>
     <button id="garage-audio" type="button" aria-pressed="false">Enable audio</button>
     <img class="garage-art" src="serious-fun.webp" alt="Serious Fun">
@@ -29,12 +29,12 @@
   <main id="garage-content">
     <div class="intro">
       <p class="overline">Designed by Suzuki GB</p>
-      <h1>Serious-Fun-Real</h1>
+      <h1>Serious.Fun Racing</h1>
     </div>
     <div class="garage-selection">
       <div class="course-picker">
         <label id="track-label" for="tracks">Course</label>
-        <select id="tracks" aria-describedby="circuit-meta" disabled></select>
+        <select id="tracks" aria-describedby="circuit-meta"></select>
         <p id="circuit-meta" class="circuit-meta">Gravel · 7 checkpoints</p>
       </div>
       <div class="bike-picker">
@@ -162,7 +162,7 @@
   </section>
 </dialog>
 <script type="module">
-import('./game.js?v=real11').catch(error=>{
+import('./game.js?v=105').catch(error=>{
   const note=document.getElementById('error');
   note.hidden=false;
   note.textContent='The game could not load. Refresh the page or upload the complete release.';

@@ -1,4 +1,5 @@
 import {Mesh, mix, clamp} from './render.js?v=100';
+import {decorateCourse} from './course-scenery.js?v=105';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
 function woodlandTakeoff(ax,az,bx,bz){
@@ -192,7 +193,7 @@ export function makeTrack(track) {
       obstacles.push({x,z,radius:size*.045});
       mesh.cylinder([x,base,z],[x,base+size*.75,z],size*.045,size*.02,0x514333,6);
       const tints=Array.from({length:3},()=>[0x293f2b,0x344b2e,0x3e5433][Math.floor(rand()*3)]);
-      if(track.id==='forest'&&dist<37) pineBranches(mesh,x,base,z,size,tints);
+      if((track.id==='forest'||track.id==='mud')&&dist<37) pineBranches(mesh,x,base,z,size,tints);
       else for(let tier=0;tier<3;tier++){
         mesh.cylinder([x,base+size*(.24+tier*.18),z],[x,base+size*(.68+tier*.16),z],size*(.235-tier*.051),0,tints[tier],7);
       }
@@ -265,6 +266,7 @@ export function makeTrack(track) {
       }
     }
   }
+  decorateCourse(mesh,track,points);
   return {mesh,points,gates,length,obstacles,spectators};
 }
 

@@ -65,7 +65,8 @@ precision highp float;
 uniform sampler2D materialMap,shadowMap,mirror;
 uniform vec3 eye,sun,horizon,contact;
 uniform float time,clipHeight,shadowTexel,shadowEnabled,reflectionEnabled,garage;
-uniform int material;
+uniform int material,trackSurface;
+uniform vec3 roadColour;
 varying vec3 point,normalWorld,colour;
 varying vec4 lightPoint,mirrorPoint;
 float shadowTap(vec2 uv,float depth){
@@ -125,6 +126,7 @@ void main(){
     float caustic=pow(clamp(1.-abs(a+b)*.7,0.,1.),7.)*.22;
     float depthFade=smoothstep(.1,.78,colour.r);
     vec3 bed=mix(vec3(.13,.117,.071),vec3(.033,.12,.122),depthFade);
+    if(trackSurface==3) bed*=vec3(.95,.78,.63);
     bed+=caustic*vec3(.55,.82,.68)*(1.-depthFade*.70)*visibility(1.);
     float glint=pow(max(dot(n,normalize(sun+view)),0.),170.)*1.4;
     radiance=mix(bed,reflected*.82,.12+.74*edge)+glint*vec3(1.,.84,.58);
@@ -147,6 +149,9 @@ void main(){
     vec3 n=normalize(raw+tangent*bump.x+bitangent*bump.y);
     float foliage=world?smoothstep(.025,.08,colour.g-max(colour.r,colour.b)):0.;
     float road=world?smoothstep(.035,.12,colour.r-colour.g)*smoothstep(.58,.86,raw.y):0.;
+    bool asphalt=trackSurface==1||trackSurface==4;
+    float matchRoad=1.-smoothstep(.009,.045,distance(normalize(colour+.01),normalize(roadColour+.01)));
+    if(trackSurface!=0) road=world?matchRoad*smoothstep(.60,.92,raw.y):0.;
     float textureLight=mix(.76,1.20,large.a)*mix(1.,mix(.63,1.27,map.a),nearDetail*(world?1.:.45));
     float stone=texture2D(materialMap,tile*4.2).a;
     float grit=mix(.57,1.32,smoothstep(.31,.70,stone));
@@ -154,6 +159,17 @@ void main(){
     vec3 albedo=colourLinear*textureLight*mix(1.03,.78,road);
     albedo*=mix(vec3(1.),vec3(1.02,.91,.81),road);
     float roughness=clamp(mix(world?.57:.31,world?.95:.79,map.b)-road*.08,.22,.98);
+    float wet=0.;
+    if(asphalt){
+      albedo=mix(albedo,colourLinear*mix(.86,1.24,stone)*.96,road);
+      roughness=mix(roughness,.61+stone*.17,road);
+    }else if(trackSurface==2){
+      albedo*=mix(vec3(1.),vec3(.99,.86,.76)*mix(.83,1.16,large.a),road);
+    }else if(trackSurface==3){
+      wet=road*smoothstep(.38,.68,large.a)*smoothstep(.48,.94,n.y);
+      roughness=mix(roughness,.27,wet);
+      albedo*=1.-wet*.40;
+    }
     float clearCoat=material==0?smoothstep(.50,.78,colour.r)*smoothstep(.28,.51,colour.g)*
       smoothstep(.17,.41,colour.r-colour.b):0.;
     if(material==5) roughness=mix(.27,.48,map.b);
@@ -181,7 +197,7 @@ void main(){
     radiance=albedo*(vec3(.80,.94,1.08)*hemi*ao+vec3(1.42,1.16,.79)*ndl*sh)
       +vec3(1.,.85,.61)*spec*sh+vec3(.35,.59,.80)*rim*.30
       +albedo*vec3(1.20,1.03,.32)*scatter*.77
-      +env*metallic*(.17+rim*.34)*(1.-roughness)
+      +env*(metallic*(.17+rim*.34)+wet*(.09+pow(1.-max(0.,dot(n,view)),4.)*.27))*(1.-roughness)
       +vec3(1.,.89,.67)*pow(max(0.,dot(n,normalize(view+sun))),95.)*clearCoat*.56*sh;
     float marker=world?smoothstep(.08,.23,colour.b-max(colour.g,colour.r)):0.;
     radiance+=vec3(.08,.58,1.6)*marker*smoothstep(.46,.8,colour.b)*1.8;

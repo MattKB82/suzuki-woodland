@@ -1,12 +1,13 @@
 import {Mesh,multiply} from './render.js?v=100';
 import {makeMaterialPixels} from './real-textures.js?v=real101';
-import * as s from './real-shaders.js?v=real11';
+import * as s from './real-shaders.js?v=105';
 
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const unit=v=>{const length=Math.hypot(...v)||1;return v.map(x=>x/length)};
 const dot=(a,b)=>a.reduce((total,x,i)=>total+x*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const sun=unit([-.58,.43,.69]);
+const theme={forest:0,highland:1,quarry:2,mud:3,cones:4};
 
 export const presets={
   phone:{scale:1.35,maxPixels:710000,shadow:640,shadowRate:4,range:42,mirror:.35,mirrorRate:4},
@@ -185,6 +186,9 @@ export class RealRenderer {
     this.preset=Object.hasOwn(presets,name)?name:'phone';
     this.phoneScale=1;
     this.averageFrame=0;
+    this.resetSceneCaches();
+  }
+  resetSceneCaches(){
     this.depthVP=null;
     this.reflectVP=null;
   }
@@ -293,6 +297,8 @@ export class RealRenderer {
     this.uniform('contact','uniform3fv',this.stage.focus??[0,-1000,0]);
     this.uniform('sun','uniform3fv',sun);
     this.uniform('horizon','uniform3fv',this.horizon);
+    this.uniform('trackSurface','uniform1i',theme[this.stage.course]??0);
+    this.uniform('roadColour','uniform3fv',this.stage.road??[.5,.5,.5]);
     this.uniform('time','uniform1f',this.time);
     this.uniform('garage','uniform1f',Number(this.garage));
     this.uniform('clipHeight','uniform1f',clip);
@@ -353,9 +359,10 @@ export class RealRenderer {
   }
 }
 
-export function makeWoodlandWater(track,circuit){
-  const candidates=[];
-  for(const p of circuit.points.filter(p=>p.s>18&&p.s<100)){
+export function makeTrackWater(track,circuit){
+  if(track.id!=='forest'&&track.id!=='mud') return null;
+  const wetland=track.id==='mud', candidates=[];
+  for(const p of circuit.points.filter(p=>p.s>18&&p.s<(wetland?220:100))){
     for(const side of [-1,1]){
       const x=p.x+p.dz*side*12.5,z=p.z-p.dx*side*12.5;
       const distances=circuit.points.map(q=>Math.hypot(q.x-x,q.z-z));
@@ -372,7 +379,7 @@ export function makeWoodlandWater(track,circuit){
   const y=Math.max(track.height(x,z),...best.heights)+.16;
   const surface=new Mesh(), bank=new Mesh();
   function ring(i,radius,at){
-    const angle=i*Math.PI/16, r=radius*(1+.09*Math.sin(angle*3)+.06*Math.cos(angle*5));
+    const angle=i*Math.PI/16, r=radius*(1+(wetland?.16:.09)*Math.sin(angle*3)+.06*Math.cos(angle*5));
     const px=x+Math.cos(angle)*r*1.18,pz=z+Math.sin(angle)*r*.83;
     return [px,at??track.height(px,pz)+.018,pz];
   }
