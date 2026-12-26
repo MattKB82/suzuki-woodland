@@ -51,7 +51,8 @@ export class Leaderboard {
   }
   overall(bike){return this.entries.find(row=>row.bike===bike)?.ms??null}
   async rpc(submit,body){
-    const action=this.woodland
+    const newCourse=['hamamatsu','greenlane-v2'].includes(this.course);
+    const action=newCourse?(submit?'sfr_new_course_submit':'sfr_new_course_board'):this.woodland
       ?(submit?'woodland_submit_v2':'woodland_board_v2')
       :(submit?'woodland_course_submit':'woodland_course_board');
     if(!this.woodland) body={...body,p_course:this.course};

@@ -1,5 +1,5 @@
 import {Mesh, mix, clamp} from './render.js?v=100';
-import {decorateCourse} from './course-scenery.js?v=110';
+import {decorateCourse} from './course-scenery.js?v=111';
 
 const bumpOrigin={x:-36.04,z:-93.56,dx:-.988,dz:.153};
 function woodlandTakeoff(ax,az,bx,bz){
@@ -27,7 +27,7 @@ export const tracks = [
   {id:'mud',name:'Mud Valley',surface:'Mud',note:'Deep ruts and slippery turns on a lowland loop.',width:9,grip:.54,road:0x584237,ground:0x596540,sky:0xaebbb1,seed:47,shape:[[0,-79],[-51,-77],[-69,-36],[-91,-7],[-65,39],[-16,32],[5,70],[52,79],[81,46],[65,12],[82,-22],[39,-38],[36,-74]],height:(x,z)=>2*Math.sin(x/26)+2.6*Math.cos(z/25)+1.3*Math.sin((x-z)/16)},
   {id:'cones',name:'Cone Challenge Beta',scoreId:'cones-v2',surface:'Tarmac',note:'Follow the 20 paired cone gates through a flat tarmac slalom.',width:11,grip:1,road:0x414650,ground:0x555a60,sky:0xabc4d5,seed:32,shape:[[0,-34],[-37,-32],[-54,-16],[-52,17],[-34,35],[0,36],[35,35],[53,15],[52,-17],[33,-34]],height:()=>0},
   {id:'hamamatsu',name:'Hamamatsu',surface:'Tarmac / Gravel',note:'Cherry blossoms, village roads and two stone bridge jumps.',width:10,grip:.84,road:0x8e7962,ground:0x657b49,sky:0xb4cbdc,seed:112,shape:[[0,-88],[-44,-84],[-76,-66],[-99,-40],[-104,-17],[-94,1],[-72,5],[-62,-12],[-55,-34],[-18,-38],[15,-37],[34,-29],[42,5],[40,29],[23,43],[-30,43],[-69,41],[-83,49],[-82,64],[-60,72],[-12,70],[4,65],[24,76],[39,65],[57,54],[65,27],[65,-9],[59,-43],[46,-64],[27,-65],[24,-86]],height:hamHeight,takeoff:hamJump,launchBoost:.10},
-  {id:'greenlane',name:'Green Lane – Beta',open:true,surface:'Mud / Dirt',note:'Point-to-point British woodland trail. Cross every checkpoint to finish.',width:6,grip:.66,road:0x77634b,ground:0x4d6337,sky:0xa9c3c5,seed:113,shape:[[-108,-95],[-92,-72],[-55,-64],[-39,-42],[-65,-20],[-53,4],[-12,12],[10,-8],[42,-3],[58,23],[35,46],[48,68],[88,78],[108,100]],height:(x,z)=>2.4*Math.sin(x/23)+3.2*Math.cos(z/27)+.22*Math.sin(x*.7+z*.45)},
+  {id:'greenlane',scoreId:'greenlane-v2',name:'Green Lane – Beta',open:true,surface:'Mud / Dirt',note:'Point-to-point British woodland trail. Cross every checkpoint to finish.',width:6,grip:.66,road:0x77634b,ground:0x4d6337,sky:0xa9c3c5,seed:113,shape:[[-205,-180],[-185,-180],[-145,-180],[-110,-155],[-140,-120],[-190,-95],[-165,-55],[-110,-65],[-75,-35],[-100,5],[-155,25],[-135,70],[-75,85],[-40,50],[5,35],[35,65],[5,105],[-45,135],[-15,175],[45,185],[85,145],[65,100],[110,75],[160,95],[190,140],[220,175]],height:(x,z)=>1.8*Math.sin(x/42)+2.1*Math.cos(z/48)+.045*Math.sin(x*.24+z*.19)},
 
 ];
 
@@ -129,8 +129,9 @@ export function courseLayout(track) {
     a.s=length; if(track.open&&i===samples-1) break; length+=Math.hypot(a.x-b.x,a.z-b.z);
   }
   const cones=track.id==='cones';
-  const count=cones?21:track.open?10:track.id==='hamamatsu'?12:8;
-  const centers=Array.from({length:count},(_,k)=>points.find(p=>p.s>=length*k/(track.open?count-1:count))??points.at(-1));
+  const count=cones?21:track.open?19:track.id==='hamamatsu'?12:8;
+  const startS=track.open?12:0;
+  const centers=Array.from({length:count},(_,k)=>points.find(p=>p.s>=startS+(length-startS)*k/(track.open?count-1:count))??points.at(-1));
   const gates=cones?centers.map((p,i)=>{
     if(i===0) return p;
     const side=i%2?1:-1;
@@ -190,9 +191,10 @@ export function makeTrack(track,layout=courseLayout(track)){
       if(track.surface==='Tarmac') strip(a,b,edgeOffset-sign*.36,edgeOffset-sign*.23,.165,0xe3e3d7);
 
     }
-    if(i===0||i===samples-1-(track.open?1:0)){
-      const center=i===0?{...a,x:mix(a.x,b.x,.25),z:mix(a.z,b.z,.25)}:{...b,x:mix(a.x,b.x,.75),z:mix(a.z,b.z,.75)};
-      for(let k=0;k<18;k++) strip(i===0?a:center,i===0?center:b,mix(-half,half,k/18),mix(-half,half,(k+1)/18),.24,(k+i)%2===0?0xf0f3f4:0x20232a);
+    if((track.open? a===gates[0]:i===0)||i===samples-1-(track.open?1:0)){
+      const first=track.open?a===gates[0]:i===0;
+      const center=first?{...a,x:mix(a.x,b.x,.25),z:mix(a.z,b.z,.25)}:{...b,x:mix(a.x,b.x,.75),z:mix(a.z,b.z,.75)};
+      for(let k=0;k<18;k++) strip(first?a:center,first?center:b,mix(-half,half,k/18),mix(-half,half,(k+1)/18),.24,(k+i)%2===0?0xf0f3f4:0x20232a);
     }
   }
   for(let i=0;i<(cones?0:3950);i++){

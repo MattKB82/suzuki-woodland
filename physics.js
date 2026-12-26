@@ -1,5 +1,5 @@
 import {clamp, mix} from './render.js?v=100';
-import {nearest} from './tracks.js?v=110';
+import {nearest} from './tracks.js?v=111';
 
 export const angle = value => Math.atan2(Math.sin(value),Math.cos(value));
 export const RESET_PENALTY = 5;
@@ -19,7 +19,7 @@ export function recoveryPoint(circuit,timer,rider){
   const index=points.indexOf(gates[cleared].base??gates[cleared]);
   const direction=timer.start===null?-1:1;
   const step=timer.start===null?3:2;
-  if(points.open&&timer.start===null){const p=points[0];return {...p,x:p.x-p.dx*5,z:p.z-p.dz*5};}
+  if(points.open&&timer.start===null){return points.find(p=>p.s>=Math.max(0,gates[0].s-5))??points[0];}
   return points[points.open?Math.min(points.length-1,index+step):(index+direction*step+points.length)%points.length];
 }
 
